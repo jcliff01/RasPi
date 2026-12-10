@@ -52,19 +52,27 @@ that). Move with the arrow keys, an air-mouse, or a controller's D-pad; press En
 an app. **Go to desktop** closes the home screen.
 
 **On your phone or PC:** open the address shown at the bottom of the TV home screen, e.g.
-`http://192.168.1.x:8080` (on the PC, `http://redcell03:8080` also works). On Android, use
-Chrome's menu > **Add to Home screen** to get a TV Remote icon. From there you can:
+`http://192.168.1.x:8080` (on the PC, `http://redcell03:8080` also works). The first time, type the
+**PIN** shown next to it on the TV and your name. On Android, use Chrome's menu (⋮) >
+**Add to Home screen** to get a TV Remote icon. The remote has three tabs:
 
-- tap an app to open it on the TV, or **Close** to close it
-- **Close everything** to get back to the home screen
-- change the volume
-- paste a YouTube or Spotify link and tap **Play** to watch or listen on the TV
+- **Apps:** tap an app to open it on the TV, or **Close** to close it. **Close everything** gets you
+  back to the home screen. Paste a YouTube or Spotify link and tap **Play**. **Restart** and
+  **Shut down** the Pi are at the bottom (they ask first).
+- **Remote:** arrows and **OK** to move around, **Back**, **Exit (Esc)** to leave a video or full
+  screen, ⏯ play/pause, and **Type on the TV**: tap a search box on the TV first, then type a word
+  on your phone and tap **Send**. Hold an arrow to keep moving.
+- **Touchpad:** slide a finger to move the pointer, tap to click, two fingers up/down to scroll,
+  two-finger tap to right-click.
 
-Anyone on your home Wi-Fi can open the remote page.
+The volume bar is at the bottom of every tab.
+
+Only phones that entered the PIN can use the remote. If a visitor learned it, or a phone is lost,
+ask Claude to "make a new TV remote PIN": every phone then has to enter the new one.
 
 ## Other options
 
-- **Phone as a remote:** KDE Connect (ask Claude, it's phase 1.12), Raspberry Pi Connect in your
-  phone's browser, or a cheap 2.4 GHz air-mouse remote.
+- **Other remotes:** a cheap 2.4 GHz air-mouse remote, Raspberry Pi Connect in your phone's
+  browser, or KDE Connect (ask Claude, it's phase 1.12; the TV Remote page does the same without it).
 - **Stremio OS:** if you ever want the Pi to be only a Stremio box, there's an official Stremio OS
   image for the Pi 5 you can flash onto a second SD card and swap in.

@@ -2,33 +2,49 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0c0e13">
+<meta name="mobile-web-app-capable" content="yes">
 <title>TV Remote</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <style>
   :root {
     --bg: #0c0e13; --surface: #161a22; --surface-2: #222835; --line: #2a303c;
     --text: #f3f5f9; --muted: #9aa3b4; --ok: #3ddc84; --warn: #ffb547; --bad: #ff6b6b; --accent: #6d8cff;
+    --bar: 76px;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { overscroll-behavior: none; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    padding: max(14px, env(safe-area-inset-top)) 14px calc(var(--bar) + 20px + env(safe-area-inset-bottom));
+    -webkit-user-select: none; user-select: none;
   }
-  .wrap { max-width: 560px; margin: 0 auto; display: grid; gap: 16px; }
+  input { -webkit-user-select: text; user-select: text; }
+  .wrap { max-width: 560px; margin: 0 auto; display: grid; gap: 14px; }
   header { display: flex; justify-content: space-between; align-items: center; }
   h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
   h1 small { display: block; color: var(--muted); font-size: 13px; font-weight: 500; }
   h2 { font-size: 13px; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-  .pill { font-size: 13px; padding: 6px 12px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+  .pill { font-size: 13px; padding: 6px 12px; border-radius: 99px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
   .pill.ok { color: var(--ok); }
   .pill.bad { color: var(--bad); }
   .pill::before { content: "●"; margin-right: 6px; }
   .banner { background: var(--warn); color: #000; border-radius: 12px; padding: 10px 14px; font-weight: 600; display: none; }
+  .hidden { display: none !important; }
 
+  /* tabs */
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line);
+          border-radius: 14px; padding: 4px; gap: 4px; }
+  .tabs button { border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-weight: 650;
+                 min-height: 44px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--surface-2); color: var(--text); }
+  .panel { display: grid; gap: 14px; }
+
+  /* apps */
   .apps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .app { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
   .app .open {
@@ -50,36 +66,70 @@
   .app.running .close { display: block; }
 
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
   .btn {
-    min-height: 48px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
-    color: var(--text); font: inherit; font-weight: 600; cursor: pointer; padding: 10px 12px;
+    min-height: 52px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+    color: var(--text); font: inherit; font-weight: 600; cursor: pointer; padding: 10px 12px; touch-action: manipulation;
   }
-  .btn:active { background: var(--surface-2); }
+  .btn:active, .btn.pressed { background: var(--surface-2); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #0b1020; }
+  .btn.danger { color: var(--bad); }
+  .btn.big { font-size: 22px; }
   .btn[disabled] { opacity: 0.45; }
-
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
-  .vol { display: grid; grid-template-columns: 64px 1fr 64px; gap: 12px; align-items: center; }
-  .vol .btn { font-size: 26px; padding: 0; min-height: 56px; }
-  .meter { height: 12px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
-  .meter div { height: 100%; width: 0; background: var(--accent); transition: width 160ms; }
-  .meter.muted div { background: var(--muted); }
-  .volinfo { display: flex; justify-content: space-between; margin-top: 10px; color: var(--muted); font-size: 13px; }
-  .note { margin: 10px 0 0; color: var(--warn); font-size: 14px; }
+  .note { margin: 0; color: var(--warn); font-size: 14px; }
   .note:empty { display: none; }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 
   form { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
   input {
-    min-height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text);
-    font: inherit; padding: 0 12px; min-width: 0;
+    min-height: 50px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    font: inherit; padding: 0 12px; min-width: 0; width: 100%;
   }
   input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+
+  /* d-pad */
+  .dpad { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+          width: min(100%, 330px); aspect-ratio: 1; margin: 4px auto; gap: 8px; touch-action: none; }
+  .dpad .btn { border-radius: 22px; font-size: 30px; min-height: 0; padding: 0; }
+  .dpad .ok { border-radius: 50%; background: var(--accent); border-color: var(--accent); color: #0b1020; font-size: 22px; font-weight: 800; }
+  .dpad .ok:active, .dpad .ok.pressed { filter: brightness(0.85); }
+  .dpad .up { grid-area: 1 / 2; } .dpad .left { grid-area: 2 / 1; } .dpad .ok { grid-area: 2 / 2; }
+  .dpad .right { grid-area: 2 / 3; } .dpad .down { grid-area: 3 / 2; }
+
+  /* touchpad */
+  .pad {
+    height: min(58vh, 460px); border-radius: 20px; background: radial-gradient(circle at 50% 40%, #1b2030, #12151c);
+    border: 1px solid var(--line); touch-action: none; position: relative; display: grid; place-items: center;
+    color: var(--muted); font-size: 14px; text-align: center; padding: 20px; line-height: 1.6;
+  }
+  .pad.active { border-color: var(--accent); }
+  .sens { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+  .sens input { min-height: 0; padding: 0; accent-color: var(--accent); }
+
+  /* volume bar, always visible */
+  .volbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: rgba(12, 14, 19, 0.96);
+    border-top: 1px solid var(--line); padding: 10px 14px max(10px, env(safe-area-inset-bottom));
+    backdrop-filter: blur(8px);
+  }
+  .volbar .in { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: 56px 1fr 56px 76px; gap: 10px; align-items: center; }
+  .volbar .btn { min-height: 52px; padding: 0; font-size: 26px; }
+  .volbar .mute { font-size: 14px; }
+  .meter { height: 10px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+  .meter div { height: 100%; width: 0; background: var(--accent); transition: width 160ms; }
+  .meter.muted div { background: var(--muted); }
+  .vollabel { font-size: 12px; color: var(--muted); margin-top: 4px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* pairing */
+  .pairing { display: grid; gap: 14px; max-width: 420px; margin: 8vh auto 0; text-align: center; }
+  .pairing input#pin { font-size: 30px; letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums; }
+  .pairing p { margin: 0; color: var(--muted); }
 
   footer { color: var(--muted); font-size: 13px; text-align: center; }
   #toast {
-    position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px);
-    background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 99px; font-weight: 600;
+    position: fixed; left: 50%; bottom: calc(var(--bar) + 24px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px);
+    background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 99px; font-weight: 600; z-index: 20;
     opacity: 0; transition: opacity 180ms, transform 180ms; pointer-events: none; max-width: 90vw; text-align: center;
   }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -87,44 +137,113 @@
 </style>
 </head>
 <body>
-<div class="wrap">
+
+<!-- Shown until this phone has entered the PIN once -->
+<section class="pairing hidden" id="pairing">
+  <h1>TV Remote <small id="pairHost">redcell03</small></h1>
+  <p>Enter the 6-digit PIN shown at the bottom of the TV's home screen. You only do this once on each phone.</p>
+  <form id="pairForm" autocomplete="off" style="grid-template-columns: 1fr">
+    <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="••••••" aria-label="PIN">
+    <input id="devName" type="text" maxlength="40" placeholder="Whose phone? (e.g. Mom)" aria-label="Whose phone">
+    <button class="btn primary" type="submit">Connect</button>
+  </form>
+  <p class="note" id="pairNote"></p>
+</section>
+
+<div class="wrap hidden" id="main">
   <header>
     <h1>TV Remote <small id="host">redcell03</small></h1>
     <span class="pill" id="conn">Connecting</span>
   </header>
-  <div class="banner" id="dryRun">Test mode: buttons are only logged, nothing opens on the TV.</div>
+  <div class="banner" id="dryRun">Test mode: buttons are only logged, nothing happens on the TV.</div>
 
-  <section>
-    <h2>Open on the TV</h2>
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="apps" aria-selected="true">Apps</button>
+    <button type="button" role="tab" data-tab="remote" aria-selected="false">Remote</button>
+    <button type="button" role="tab" data-tab="touch" aria-selected="false">Touchpad</button>
+  </nav>
+
+  <!-- Apps -->
+  <div class="panel" id="tab-apps">
     <div class="apps" id="apps"></div>
-  </section>
-
-  <div class="row">
-    <button class="btn" id="closeAll" type="button">Close everything</button>
-    <button class="btn" id="homeBtn" type="button">Show home screen</button>
+    <div class="row">
+      <button class="btn" id="closeAll" type="button">Close everything</button>
+      <button class="btn" id="homeBtn" type="button">Show home screen</button>
+    </div>
+    <section class="card">
+      <h2>Send a link to the TV</h2>
+      <form id="linkForm" autocomplete="off">
+        <input id="link" type="text" inputmode="url" placeholder="YouTube or Spotify link" aria-label="Link to play on the TV">
+        <button class="btn primary" type="submit">Play</button>
+      </form>
+      <p class="hint">In the YouTube or Spotify app, tap Share, then Copy link, and paste it here.</p>
+    </section>
+    <section class="card">
+      <h2>Pi power</h2>
+      <div class="row">
+        <button class="btn" type="button" data-power="reboot">Restart</button>
+        <button class="btn danger" type="button" data-power="poweroff">Shut down</button>
+      </div>
+      <p class="hint">After shutting down, the Pi stays off until it's unplugged and plugged back in.</p>
+    </section>
+    <footer id="sys"></footer>
   </div>
 
-  <section class="card">
-    <h2>Volume</h2>
-    <div class="vol">
-      <button class="btn" type="button" data-vol="down" aria-label="Volume down">−</button>
-      <div class="meter" id="meter"><div id="volbar"></div></div>
-      <button class="btn" type="button" data-vol="up" aria-label="Volume up">+</button>
+  <!-- Remote: arrows, OK, back, media, typing -->
+  <div class="panel hidden" id="tab-remote">
+    <p class="note input-note"></p>
+    <div class="row3">
+      <button class="btn big" type="button" data-media="previous" aria-label="Previous">⏮</button>
+      <button class="btn big" type="button" data-media="play-pause" aria-label="Play or pause">⏯</button>
+      <button class="btn big" type="button" data-media="next" aria-label="Next">⏭</button>
     </div>
-    <div class="volinfo"><span id="volText">–</span><button class="btn" type="button" data-vol="mute" id="muteBtn" style="min-height:36px;padding:4px 14px">Mute</button></div>
-    <p class="note" id="volNote"></p>
-  </section>
+    <div class="dpad">
+      <button class="btn up" type="button" data-key="up" data-repeat aria-label="Up">▲</button>
+      <button class="btn left" type="button" data-key="left" data-repeat aria-label="Left">◀</button>
+      <button class="btn ok" type="button" data-key="ok">OK</button>
+      <button class="btn right" type="button" data-key="right" data-repeat aria-label="Right">▶</button>
+      <button class="btn down" type="button" data-key="down" data-repeat aria-label="Down">▼</button>
+    </div>
+    <div class="row3">
+      <button class="btn" type="button" data-key="back">↩ Back</button>
+      <button class="btn" type="button" data-key="esc">Exit (Esc)</button>
+      <button class="btn" type="button" data-key="fullscreen">Full screen</button>
+    </div>
+    <section class="card">
+      <h2>Type on the TV</h2>
+      <form id="typeForm" autocomplete="off">
+        <input id="typeText" type="text" enterkeyhint="search" maxlength="300" placeholder="Search words, names…" aria-label="Text to type on the TV">
+        <button class="btn primary" type="submit">Send</button>
+      </form>
+      <div class="row3" style="margin-top:10px">
+        <button class="btn" type="button" data-key="backspace" data-repeat>⌫ Delete</button>
+        <button class="btn" type="button" data-key="space">Space</button>
+        <button class="btn" type="button" data-key="ok">Enter</button>
+      </div>
+      <p class="hint">Click a search box on the TV first (Touchpad tab), then type here. Send also presses Enter.</p>
+    </section>
+  </div>
 
-  <section class="card">
-    <h2>Send a link to the TV</h2>
-    <form id="linkForm" autocomplete="off">
-      <input id="link" type="text" inputmode="url" placeholder="YouTube or Spotify link" aria-label="Link to play on the TV">
-      <button class="btn primary" type="submit">Play</button>
-    </form>
-    <p class="hint">In the YouTube or Spotify app, tap Share, then Copy link, and paste it here.</p>
-  </section>
+  <!-- Touchpad -->
+  <div class="panel hidden" id="tab-touch">
+    <p class="note input-note"></p>
+    <div class="pad" id="pad">Slide one finger to move the pointer<br>Tap to click · Two-finger tap: right click<br>Slide two fingers up or down to scroll</div>
+    <div class="row">
+      <button class="btn" type="button" data-click="left">Click</button>
+      <button class="btn" type="button" data-click="right">Right click</button>
+    </div>
+    <label class="sens">Speed <input id="sens" type="range" min="1" max="5" step="0.25" value="2.5"></label>
+  </div>
+</div>
 
-  <footer id="sys"></footer>
+<!-- Volume, on every tab -->
+<div class="volbar hidden" id="volbar">
+  <div class="in">
+    <button class="btn" type="button" data-vol="down" data-repeat aria-label="Volume down">−</button>
+    <div><div class="meter" id="meter"><div id="volfill"></div></div><div class="vollabel" id="volText">Volume</div></div>
+    <button class="btn" type="button" data-vol="up" data-repeat aria-label="Volume up">+</button>
+    <button class="btn mute" type="button" data-vol="mute" id="muteBtn">Mute</button>
+  </div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -134,15 +253,22 @@ const COLORS = { stremio: "#7c5cf0", youtube: "#e5322d", ytmusic: "#d81f5b", spo
 const $ = (id) => document.getElementById(id);
 const cards = {};
 let homeOpen = false;
+let paired = null;   // unknown until the first status answer
+
+function buzz(ms) { if (navigator.vibrate) navigator.vibrate(ms || 12); }
+
+class NeedPairing extends Error {}
 
 async function api(path, body) {
   const res = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-TV-Hub": "1" },
     body: JSON.stringify(body || {}),
+    credentials: "same-origin",
   });
   let data = {};
   try { data = await res.json(); } catch (e) { /* not JSON */ }
+  if (res.status === 401 && data.pair) { showPairing(true); throw new NeedPairing(data.error); }
   if (!res.ok || !data.ok) throw new Error(data.error || "Something went wrong");
   return data;
 }
@@ -158,20 +284,55 @@ function toast(text, isError) {
   toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
 }
 
-async function act(path, body) {
+// For buttons: show the result, then refresh the status.
+async function act(path, body, quiet) {
   let ok = false;
   try {
     const res = await api(path, body);
-    toast(res.message);
+    if (!quiet) toast(res.message);
     ok = true;
   } catch (err) {
-    toast(err.message, true);
+    if (!(err instanceof NeedPairing)) toast(err.message, true);
   }
-  refresh();
-  setTimeout(refresh, 2000);
+  if (!quiet) { refresh(); setTimeout(refresh, 2000); }
   return ok;
 }
 
+// ---------- pairing ----------
+function showPairing(on) {
+  paired = !on;
+  $("pairing").classList.toggle("hidden", !on);
+  $("main").classList.toggle("hidden", on);
+  $("volbar").classList.toggle("hidden", on);
+}
+$("devName").value = localStorage.getItem("tvhub-name") || "";
+$("pairForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pin = $("pin").value.replace(/\D/g, "");
+  const name = $("devName").value.trim();
+  localStorage.setItem("tvhub-name", name);
+  $("pairNote").textContent = "";
+  try {
+    const res = await api("/api/pair", { pin, name });
+    toast(res.message);
+    $("pin").value = "";
+    showPairing(false);
+    refresh();
+  } catch (err) {
+    $("pairNote").textContent = err.message;
+  }
+});
+
+// ---------- tabs ----------
+function showTab(name) {
+  document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+  for (const t of ["apps", "remote", "touch"]) $("tab-" + t).classList.toggle("hidden", t !== name);
+  localStorage.setItem("tvhub-tab", name);
+}
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+showTab(localStorage.getItem("tvhub-tab") || "apps");
+
+// ---------- apps ----------
 function buildApps(apps) {
   for (const app of apps) {
     const card = document.createElement("div");
@@ -181,8 +342,8 @@ function buildApps(apps) {
       '<span class="state"></span></button><button class="close" type="button">Close</button>';
     card.querySelector(".name").textContent = app.name;
     card.querySelector(".blurb").textContent = app.blurb;
-    card.querySelector(".open").addEventListener("click", () => act("/api/launch", { app: app.id }));
-    card.querySelector(".close").addEventListener("click", () => act("/api/close", { app: app.id }));
+    card.querySelector(".open").addEventListener("click", () => { buzz(); act("/api/launch", { app: app.id }); });
+    card.querySelector(".close").addEventListener("click", () => { buzz(); act("/api/close", { app: app.id }); });
     $("apps").appendChild(card);
     cards[app.id] = card;
   }
@@ -199,21 +360,166 @@ function updateApps(apps) {
   }
 }
 
+$("closeAll").addEventListener("click", () => act("/api/close", { app: "all" }));
+$("homeBtn").addEventListener("click", () => act("/api/home-screen", { action: homeOpen ? "hide" : "show" }));
+$("linkForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  act("/api/open-link", { url: $("link").value.trim() }).then((ok) => { if (ok) $("link").value = ""; });
+});
+document.querySelectorAll("[data-power]").forEach((b) => b.addEventListener("click", () => {
+  const restart = b.dataset.power === "reboot";
+  const question = restart
+    ? "Restart the Pi? Whatever is playing stops, and the TV goes blank for about a minute."
+    : "Shut down the Pi? It stays off until someone unplugs it and plugs it back in.";
+  if (confirm(question)) act("/api/power", { action: b.dataset.power, confirm: true });
+}));
+
+// ---------- press-and-hold buttons (arrows, delete, volume) ----------
+function holdable(el, fire) {
+  let timer = null;
+  const stop = () => { clearTimeout(timer); timer = null; el.classList.remove("pressed"); };
+  el.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (el.disabled) return;
+    el.classList.add("pressed");
+    buzz();
+    fire();
+    if (el.hasAttribute("data-repeat")) {
+      const again = (delay) => { timer = setTimeout(() => { fire(); again(140); }, delay); };
+      again(450);
+    }
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(ev, stop);
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
+  el.addEventListener("click", (e) => e.preventDefault());
+}
+
+// One key at a time, in order; a short queue so held arrows don't pile up on a slow network.
+const keyQueue = [];
+let keyBusy = false;
+async function sendKey(key) {
+  if (keyQueue.length < 3) keyQueue.push(key);
+  if (keyBusy) return;
+  keyBusy = true;
+  while (keyQueue.length) {
+    const k = keyQueue.shift();
+    try { await api("/api/key", { key: k }); }
+    catch (err) { if (!(err instanceof NeedPairing)) toast(err.message, true); keyQueue.length = 0; }
+  }
+  keyBusy = false;
+}
+
+document.querySelectorAll("[data-key]").forEach((b) => holdable(b, () => sendKey(b.dataset.key)));
+document.querySelectorAll("[data-media]").forEach((b) => holdable(b, () => act("/api/media", { action: b.dataset.media }, true)));
+document.querySelectorAll("[data-vol]").forEach((b) => holdable(b, () =>
+  act("/api/volume", { action: b.dataset.vol }, true).then(refresh)));
+document.querySelectorAll("[data-click]").forEach((b) => holdable(b, () => act("/api/pointer", { action: "click", button: b.dataset.click }, true)));
+
+$("typeForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("typeText").value;
+  act("/api/text", { text, enter: true }).then((ok) => { if (ok) $("typeText").value = ""; });
+});
+
+// ---------- touchpad ----------
+const pad = $("pad");
+const sens = $("sens");
+sens.value = localStorage.getItem("tvhub-sens") || sens.value;
+sens.addEventListener("change", () => localStorage.setItem("tvhub-sens", sens.value));
+
+const touches = new Map();   // pointerId -> {x, y}
+let gesture = null;          // {start, maxFingers, moved}
+let moveX = 0, moveY = 0, scrollAcc = 0, scrollSteps = 0, padBusy = false, padErrorShown = false;
+
+async function flushPad() {
+  if (padBusy) return;
+  const dx = Math.trunc(moveX), dy = Math.trunc(moveY), steps = scrollSteps;
+  if (!dx && !dy && !steps) return;
+  moveX -= dx; moveY -= dy; scrollSteps = 0;
+  padBusy = true;
+  try {
+    if (dx || dy) await api("/api/pointer", { action: "move", dx, dy });
+    if (steps) await api("/api/pointer", { action: "scroll", steps });
+    padErrorShown = false;
+  } catch (err) {
+    if (!padErrorShown && !(err instanceof NeedPairing)) toast(err.message, true);
+    padErrorShown = true;
+    moveX = moveY = 0;
+  }
+  padBusy = false;
+  flushPad();
+}
+
+pad.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  pad.setPointerCapture(e.pointerId);
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!gesture) gesture = { start: performance.now(), maxFingers: 0, moved: 0 };
+  gesture.maxFingers = Math.max(gesture.maxFingers, touches.size);
+  pad.classList.add("active");
+});
+
+pad.addEventListener("pointermove", (e) => {
+  const t = touches.get(e.pointerId);
+  if (!t || !gesture) return;
+  const dx = e.clientX - t.x, dy = e.clientY - t.y;
+  t.x = e.clientX; t.y = e.clientY;
+  gesture.moved += Math.abs(dx) + Math.abs(dy);
+  if (touches.size >= 2) {
+    // Two fingers: scroll. Only count one finger so the speed doesn't double.
+    if (e.pointerId !== touches.keys().next().value) return;
+    scrollAcc += dy;
+    while (Math.abs(scrollAcc) >= 28) {
+      const s = scrollAcc > 0 ? -1 : 1;   // fingers up = page moves down, like a phone
+      scrollSteps += s; scrollAcc += s * 28;
+    }
+  } else {
+    const speed = Math.hypot(dx, dy);
+    const gain = parseFloat(sens.value) * (speed > 12 ? 1.8 : speed > 5 ? 1.3 : 1);
+    moveX += dx * gain; moveY += dy * gain;
+  }
+  flushPad();
+});
+
+function padEnd(e) {
+  touches.delete(e.pointerId);
+  if (touches.size || !gesture) return;
+  const quick = performance.now() - gesture.start < 260 && gesture.moved < 12;
+  if (quick) {
+    buzz();
+    act("/api/pointer", { action: "click", button: gesture.maxFingers >= 2 ? "right" : "left" }, true);
+  }
+  gesture = null; scrollAcc = 0;
+  pad.classList.remove("active");
+}
+pad.addEventListener("pointerup", padEnd);
+pad.addEventListener("pointercancel", padEnd);
+pad.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// ---------- status ----------
 function updateVolume(v) {
   const off = !v || !v.available;
   document.querySelectorAll("[data-vol]").forEach((b) => { b.disabled = off; });
   if (off) {
-    $("volText").textContent = "Not available";
-    $("volbar").style.width = "0";
+    $("volText").textContent = "Volume not available";
+    $("volfill").style.width = "0";
     return;
   }
   const pct = Math.round(v.level * 100);
-  $("volbar").style.width = Math.min(100, pct) + "%";
+  $("volfill").style.width = Math.min(100, pct) + "%";
   $("meter").classList.toggle("muted", v.muted);
-  $("volText").textContent = (v.muted ? "Muted" : pct + "%") + " · " + v.device;
+  $("volText").textContent = v.dummy ? "No TV sound found: is the TV on?" : (v.muted ? "Muted" : pct + "%") + " · " + v.device;
   $("muteBtn").textContent = v.muted ? "Unmute" : "Mute";
-  $("volNote").textContent = v.dummy
-    ? "No TV sound found. Turn the TV on and check the HDMI cable, then try again." : "";
+}
+
+function updateInput(i) {
+  let msg = "";
+  if (!i || !i.available) {
+    msg = i && i.backend === "none"
+      ? "The Pi's desktop isn't running, so the remote can't press keys yet."
+      : "Arrows, touchpad and typing aren't set up on the Pi yet (step 1.14).";
+  }
+  document.querySelectorAll(".input-note").forEach((n) => { n.textContent = msg; });
 }
 
 function formatUptime(s) {
@@ -223,12 +529,20 @@ function formatUptime(s) {
 
 async function refresh() {
   try {
-    const res = await fetch("/api/status", { cache: "no-store" });
+    const res = await fetch("/api/status", { cache: "no-store", credentials: "same-origin" });
+    if (res.status === 401) {
+      const d = await res.json().catch(() => ({}));
+      if (d.host) $("pairHost").textContent = d.host;
+      showPairing(true);
+      return;
+    }
     if (!res.ok) throw new Error("status " + res.status);
     const s = await res.json();
+    if (paired !== true) showPairing(false);
     if (!Object.keys(cards).length) buildApps(s.apps);
     updateApps(s.apps);
     updateVolume(s.volume);
+    updateInput(s.input);
     $("host").textContent = s.host;
     $("dryRun").style.display = s.dry_run ? "block" : "none";
     homeOpen = s.home_screen.open;
@@ -243,23 +557,14 @@ async function refresh() {
     $("conn").textContent = "Connected";
     $("conn").className = "pill ok";
   } catch (err) {
+    if (paired === null) showPairing(false);
     $("conn").textContent = "Can't reach the Pi";
     $("conn").className = "pill bad";
   }
 }
 
-$("closeAll").addEventListener("click", () => act("/api/close", { app: "all" }));
-$("homeBtn").addEventListener("click", () => act("/api/home-screen", { action: homeOpen ? "hide" : "show" }));
-document.querySelectorAll("[data-vol]").forEach((b) =>
-  b.addEventListener("click", () => act("/api/volume", { action: b.dataset.vol })));
-$("linkForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const url = $("link").value.trim();
-  act("/api/open-link", { url }).then((ok) => { if (ok) $("link").value = ""; });
-});
-
 refresh();
-setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+setInterval(() => { if (!document.hidden && paired !== false) refresh(); }, 4000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 </script>
 </body>

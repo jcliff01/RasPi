@@ -20,6 +20,7 @@ Add notes to the log at the bottom. Never write secrets here.
 - [ ] 1.11 TV comfort: desktop auto-login on, apps pinned to taskbar
 - [ ] 1.12 (Optional, Jake decides) Phone remote via KDE Connect (needs X11 switch)
 - [ ] 1.13 TV Hub running (`60-tv-hub.sh`), remote works on Jake's phone, home screen on the TV
+- [ ] 1.14 Phone remote (`70-phone-remote.sh`): arrows, touchpad and typing work from Jake's phone, saved to his home screen
 
 ## Phase 2: Security baseline (start only after phase 1 and Jake's OK)
 - [ ] 2.1 Automatic security updates
@@ -44,3 +45,4 @@ Add notes to the log at the bottom. Never write secrets here.
 - 2026-12-10: 1.3 done: Stremio 1.3.1 from Flathub (first try failed: sudo timeout expired; Jake ran sudo -v). 18 GB free after.
 - 2026-12-10: 1.4 done: RetroArch 1.22.2 from Flathub, can read ~/ROMs and /media; ROM folders created. 16 GB free after.
 - 2026-12-10: 1.5 done: YouTube and YouTube Music shortcuts (Brave), Spotify (web) in Chromium with Widevine.
+- 2026-12-10: Added 1.14 phone remote (Remote and Touchpad tabs in the TV Hub page, wtype/wlrctl/playerctl). Hub now asks each phone for a PIN once; re-run `60-tv-hub.sh` after pulling. Not run on the Pi yet.

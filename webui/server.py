@@ -5,24 +5,33 @@
   http://<pi>:8080/tv   the home screen shown full screen on the TV
 
 Runs as a systemd user service (installed by scripts/phase1/60-tv-hub.sh) and uses
-only the Python standard library. It can only start and stop the fixed list of apps
-below, change the volume, and open YouTube or Spotify links. It never runs a command
-sent by a browser.
+only the Python standard library. It can start and stop the fixed list of apps below,
+change the volume, open YouTube or Spotify links, and (step 1.14) act as a remote:
+arrow keys, OK, back, a touchpad, typing text, play/pause, and restart/shut down.
+It never runs a command sent by a browser: every button maps to a fixed program here.
 
 Safety:
   - Answers only devices on the home network, the Pi itself, or Tailscale (100.64.0.0/10).
   - Answers only to the Pi's own names or an IP address (blocks DNS-rebinding tricks).
   - Every action needs the X-TV-Hub header, which other websites can't send (blocks
     a web page on your phone quietly pressing buttons here).
+  - Each phone pairs once with a 6-digit PIN (kept in ~/.config/tv-hub/pin, never in the
+    repo). Typing on the TV is as powerful as a keyboard, so unpaired devices can do nothing.
+    Five wrong PINs lock pairing for 10 minutes. The TV's own home screen (localhost) needs
+    no PIN. `60-tv-hub.sh --pin` shows the PIN; `--new-pin` changes it and unpairs all phones.
 
 Settings (environment): TVHUB_PORT (8080), TVHUB_BIND (0.0.0.0),
-TVHUB_HOSTS (extra host names, comma-separated), TVHUB_DRYRUN=1 (log actions, change nothing).
+TVHUB_HOSTS (extra host names, comma-separated), TVHUB_DRYRUN=1 (log actions, change nothing),
+TVHUB_CONFIG (settings folder, default ~/.config/tv-hub).
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import ipaddress
 import json
 import os
+import secrets
 import shutil
 import signal
 import socket
@@ -30,6 +39,7 @@ import subprocess
 import sys
 import threading
 import time
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -39,7 +49,14 @@ STATIC = HERE / "static"
 PORT = int(os.environ.get("TVHUB_PORT", "8080"))
 BIND = os.environ.get("TVHUB_BIND", "0.0.0.0")
 DRY_RUN = os.environ.get("TVHUB_DRYRUN") == "1"
-HUB_PROFILE = Path.home() / ".config" / "tv-hub" / "browser"
+CONFIG = Path(os.environ.get("TVHUB_CONFIG") or Path.home() / ".config" / "tv-hub")
+HUB_PROFILE = CONFIG / "browser"
+PIN_FILE = CONFIG / "pin"
+DEVICES_FILE = CONFIG / "devices.json"
+COOKIE = "tvhub"
+COOKIE_AGE = 10 * 365 * 86400
+MAX_DEVICES = 30
+PIN_TRIES, PIN_LOCK_S = 5, 600
 KIOSK_SCRIPT = HERE / "tv-kiosk.sh"
 MAX_BODY = 4096
 SINK = "@DEFAULT_AUDIO_SINK@"
@@ -79,6 +96,8 @@ PAGES = {
     "/tv": ("tv.html", "text/html; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
     "/icon.svg": ("icon.svg", "image/svg+xml"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
 }
 
 _children: list[subprocess.Popen] = []
@@ -109,8 +128,10 @@ def gui_env() -> dict[str, str]:
     env = dict(os.environ)
     runtime = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     env["XDG_RUNTIME_DIR"] = runtime
-    if not env.get("WAYLAND_DISPLAY") and Path(runtime, "wayland-0").exists():
-        env["WAYLAND_DISPLAY"] = "wayland-0"
+    if not env.get("WAYLAND_DISPLAY"):
+        sockets = sorted(p.name for p in Path(runtime).glob("wayland-[0-9]") if p.is_socket())
+        if sockets:
+            env["WAYLAND_DISPLAY"] = sockets[0]
     if not env.get("DISPLAY") and Path("/tmp/.X11-unix/X0").exists():
         env["DISPLAY"] = ":0"
     if not env.get("DBUS_SESSION_BUS_ADDRESS") and Path(runtime, "bus").exists():
@@ -249,7 +270,7 @@ def local_ip() -> str:
         return "127.0.0.1"
 
 
-def status() -> dict:
+def status(local: bool = False) -> dict:
     mains = browser_mains()
     open_browsers = {kind for _, kind, hub in mains if not hub}
     flatpaks = flatpaks_running()
@@ -267,7 +288,10 @@ def status() -> dict:
         "home_screen": {"open": any(hub for _, _, hub in mains),
                         "available": bool(browser_path("chromium") or browser_path("brave"))},
         "volume": volume_state(),
+        "input": input_state(),
         "system": system_state(),
+        # Only the TV itself is shown the PIN (on its home screen), never a phone.
+        **({"pin": current_pin()} if local else {}),
     }
 
 
@@ -387,13 +411,261 @@ def action_open_link(data: dict) -> str:
     return "Opening the link on the TV"
 
 
+# ---------- remote control: keys, touchpad, typing (step 1.14) ----------
+# Wayland (labwc, the default): wtype (virtual keyboard) and wlrctl (virtual pointer).
+# X11 (only if switched for KDE Connect, step 1.12): xdotool.
+
+KEYS = {  # button id -> key name (X keysym)
+    "up": "Up", "down": "Down", "left": "Left", "right": "Right", "ok": "Return",
+    "esc": "Escape", "back": "XF86Back",  # Alt+Left is taken by labwc (moves windows)
+    "backspace": "BackSpace", "space": "space",
+    "tab": "Tab", "fullscreen": "f", "home": "Home", "end": "End",
+    "pageup": "Prior", "pagedown": "Next",
+}
+BUTTONS = {"left": "1", "middle": "2", "right": "3"}
+MEDIA = {"play-pause": ("play-pause", "XF86AudioPlay"), "next": ("next", "XF86AudioNext"),
+         "previous": ("previous", "XF86AudioPrev")}
+MAX_TEXT = 300
+_input_lock = threading.Lock()
+
+
+def input_backend() -> str | None:
+    env = gui_env()
+    if env.get("WAYLAND_DISPLAY"):
+        return "wayland"
+    if env.get("DISPLAY"):
+        return "x11"
+    return None
+
+
+def input_tools(backend: str | None) -> list[str]:
+    return {"wayland": ["wtype", "wlrctl"], "x11": ["xdotool"]}.get(backend or "", [])
+
+
+def input_state() -> dict:
+    backend = input_backend()
+    missing = [t for t in input_tools(backend) if not shutil.which(t)]
+    return {"available": bool(backend) and not missing, "backend": backend or "none",
+            "missing": missing, "media": bool(shutil.which("playerctl"))}
+
+
+def send_input(argv: list[str]) -> None:
+    """Run one input program (wtype, wlrctl or xdotool) on the TV's desktop, in order."""
+    if DRY_RUN:
+        log("input: " + " ".join(argv) + " (dry run)")
+        return
+    env = gui_env()
+    env.setdefault("LC_ALL", "C.UTF-8")  # wtype needs a UTF-8 locale for accents and emoji
+    with _input_lock:
+        try:
+            r = subprocess.run(argv, capture_output=True, text=True, timeout=5, env=env)
+        except (OSError, subprocess.TimeoutExpired) as err:
+            log(f"input failed: {argv[0]}: {err}")
+            raise HubError("The TV didn't respond. Is the Pi's desktop showing?")
+    if r.returncode != 0:
+        log(f"input failed: {' '.join(argv[:3])}: {r.stderr.strip()[:200]}")
+        raise HubError("The TV didn't accept that. Is the Pi's desktop showing?")
+
+
+def need_input() -> str:
+    state = input_state()
+    if state["backend"] == "none":
+        raise HubError("The Pi's desktop isn't running, so there's nothing to control.")
+    if state["missing"]:
+        raise HubError("Remote control isn't installed yet (step 1.14 installs it).")
+    return state["backend"]
+
+
+def key_argv(backend: str, key: str) -> list[str]:
+    # Single keys only: key combos like Alt+Left can get stuck in labwc (found in testing).
+    if backend == "x11":
+        return ["xdotool", "key", "--clearmodifiers", key]
+    return ["wtype", "-k", key]
+
+
+def as_int(value, low: int, high: int) -> int:
+    try:
+        number = int(round(float(value)))
+    except (TypeError, ValueError):
+        raise HubError("Bad number.")
+    return max(low, min(high, number))
+
+
+def action_key(data: dict) -> str:
+    key = KEYS.get(str(data.get("key", "")))
+    if not key:
+        raise HubError("Unknown button.")
+    send_input(key_argv(need_input(), key))
+    return ""
+
+
+def action_text(data: dict) -> str:
+    text = str(data.get("text", ""))
+    text = "".join(ch for ch in text if ch == " " or ch.isprintable())  # no Enter, Tab, etc.
+    if not text.strip():
+        raise HubError("Type something first.")
+    if len(text) > MAX_TEXT:
+        raise HubError(f"That's too long (up to {MAX_TEXT} letters at a time).")
+    backend = need_input()
+    if backend == "x11":
+        send_input(["xdotool", "type", "--clearmodifiers", "--delay", "12", "--", text])
+    else:
+        send_input(["wtype", "-d", "8", "--", text])
+    if data.get("enter"):
+        send_input(key_argv(backend, "Return"))
+    return "Typed on the TV"
+
+
+def action_pointer(data: dict) -> str:
+    backend = need_input()
+    kind = str(data.get("action", ""))
+    if kind == "move":
+        dx, dy = as_int(data.get("dx"), -800, 800), as_int(data.get("dy"), -800, 800)
+        if dx or dy:
+            send_input(["xdotool", "mousemove_relative", "--", str(dx), str(dy)] if backend == "x11"
+                       else ["wlrctl", "pointer", "move", str(dx), str(dy)])
+    elif kind == "click":
+        button = str(data.get("button", "left"))
+        if button not in BUTTONS:
+            raise HubError("Unknown mouse button.")
+        send_input(["xdotool", "click", BUTTONS[button]] if backend == "x11"
+                   else ["wlrctl", "pointer", "click", button])
+    elif kind == "scroll":
+        steps = as_int(data.get("steps"), -10, 10)  # + is down, like a mouse wheel
+        if steps:
+            send_input(["xdotool", "click", "--repeat", str(abs(steps)), "5" if steps > 0 else "4"]
+                       if backend == "x11" else ["wlrctl", "pointer", "scroll", str(steps * 15), "0"])
+    else:
+        raise HubError("Unknown touchpad action.")
+    return ""
+
+
+def action_media(data: dict) -> str:
+    choice = MEDIA.get(str(data.get("action", "")))
+    if not choice:
+        raise HubError("Unknown media button.")
+    command, fallback_key = choice
+    # playerctl talks to whatever is playing (YouTube, YouTube Music and Spotify in the browser),
+    # even when it isn't the window in front. If nothing answers, press the media key instead.
+    if shutil.which("playerctl"):
+        if DRY_RUN:
+            log(f"media: playerctl {command} (dry run)")
+            return ""
+        code, _ = run(["playerctl", command], timeout=3)
+        if code == 0:
+            return ""
+    if command == "play-pause":
+        fallback_key = "space"  # Stremio and YouTube both pause with Space
+    send_input(key_argv(need_input(), fallback_key))
+    return ""
+
+
+def action_power(data: dict) -> str:
+    kind = str(data.get("action", ""))
+    if kind not in ("reboot", "poweroff") or data.get("confirm") is not True:
+        raise HubError("Unknown power action.")
+    log(f"power: {kind}" + (" (dry run)" if DRY_RUN else ""))
+    if DRY_RUN:
+        return "Test mode: the Pi would " + ("restart" if kind == "reboot" else "shut down")
+    # The desktop user may restart without a password; if not, use cliff's sudo (no prompt).
+    for argv in (["systemctl", "--no-ask-password", kind], ["sudo", "-n", "systemctl", kind]):
+        if run(argv, timeout=10)[0] == 0:
+            break
+    else:
+        raise HubError("The Pi said no. Restart it from the desktop menu instead.")
+    if kind == "reboot":
+        return "Restarting. The TV goes blank for about a minute"
+    return "Shutting down. Wait for the green light to stop blinking before unplugging"
+
+
 ACTIONS = {
     "/api/launch": action_launch,
     "/api/close": action_close,
     "/api/home-screen": action_home_screen,
     "/api/volume": action_volume,
     "/api/open-link": action_open_link,
+    "/api/key": action_key,
+    "/api/text": action_text,
+    "/api/pointer": action_pointer,
+    "/api/media": action_media,
+    "/api/power": action_power,
 }
+
+
+# ---------- pairing: each phone enters the PIN once ----------
+
+_pair_lock = threading.Lock()
+_pair_failures: list[float] = []
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write a file only this user can read, replacing it in one step."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def current_pin() -> str:
+    try:
+        pin = PIN_FILE.read_text().strip()
+    except OSError:
+        pin = ""
+    if pin.isdigit() and 4 <= len(pin) <= 10:
+        return pin
+    pin = f"{secrets.randbelow(10**6):06d}"
+    write_private(PIN_FILE, pin + "\n")
+    log(f"made a new pairing PIN in {PIN_FILE}")
+    return pin
+
+
+def load_devices() -> dict:
+    try:
+        data = json.loads(DEVICES_FILE.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def is_loopback(address: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback
+
+
+def pair(data: dict, client: str) -> str:
+    """Check the PIN and return a new device token, or raise HubError."""
+    with _pair_lock:
+        now = time.monotonic()
+        _pair_failures[:] = [t for t in _pair_failures if now - t < PIN_LOCK_S]
+        if len(_pair_failures) >= PIN_TRIES:
+            raise HubError("Too many wrong PINs. Wait 10 minutes and try again.")
+        pin = str(data.get("pin", "")).strip()
+        if not hmac.compare_digest(pin.encode(), current_pin().encode()):
+            _pair_failures.append(now)
+            log(f"pairing: wrong PIN from {client}")
+            raise HubError("That PIN isn't right. It's on the TV's home screen, or ask Jake.")
+        name = "".join(ch for ch in str(data.get("name", "")) if ch.isprintable())[:40] or "Phone"
+        token = secrets.token_urlsafe(32)
+        devices = load_devices()
+        devices[token_hash(token)] = {"name": name, "added": time.strftime("%Y-%m-%d"), "ip": client}
+        if len(devices) > MAX_DEVICES:  # forget the oldest
+            for key in list(devices)[: len(devices) - MAX_DEVICES]:
+                del devices[key]
+        write_private(DEVICES_FILE, json.dumps(devices, indent=1))
+        log(f"pairing: paired '{name}' from {client}")
+        return token
 
 
 # ---------- web server ----------
@@ -437,9 +709,11 @@ SECURITY_HEADERS = {
 class Handler(BaseHTTPRequestHandler):
     server_version = "TVHub/1"
     sys_version = ""
+    protocol_version = "HTTP/1.1"  # keep the connection open: snappier touchpad
 
     def log_message(self, fmt, *args):
-        if "/api/status" not in self.path:
+        # Skip the frequent, boring ones (keeps the SD card's log small).
+        if not any(p in self.path for p in ("/api/status", "/api/pointer", "/api/key")):
             log(f"{self.client_address[0]} {fmt % args}")
 
     def send_body(self, code: int, ctype: str, body: bytes) -> None:
@@ -463,37 +737,79 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def paired(self) -> bool:
+        """The TV itself, or a phone that entered the PIN once (it keeps a cookie)."""
+        if is_loopback(self.client_address[0]):
+            return True
+        try:
+            jar = SimpleCookie(self.headers.get("Cookie", ""))
+        except CookieError:
+            return False
+        morsel = jar.get(COOKIE)
+        return bool(morsel and morsel.value) and token_hash(morsel.value) in load_devices()
+
+    def need_pairing(self) -> None:
+        self.send_json({"ok": False, "pair": True, "host": HOSTNAME,
+                        "error": "Enter the PIN to use this phone as a remote."}, 401)
+
     def do_GET(self):
         if not self.guard():
             return
         path = urlsplit(self.path).path
         if path == "/api/status":
-            return self.send_json(status())
+            if not self.paired():
+                return self.need_pairing()
+            return self.send_json(status(local=is_loopback(self.client_address[0])))
         page = PAGES.get(path)
         if not page:
             return self.send_json({"ok": False, "error": "Not found."}, 404)
         self.send_body(200, page[1], (STATIC / page[0]).read_bytes())
 
+    def read_json(self) -> dict | None:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return None
+        if not 0 <= length <= MAX_BODY:
+            return None
+        try:
+            data = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            return None
+        return data if isinstance(data, dict) else None
+
     def do_POST(self):
+        self.close_connection = True  # until the body has been read
         if not self.guard():
             return
         if self.headers.get("X-TV-Hub") != "1":
             return self.send_json({"ok": False, "error": "Missing X-TV-Hub header."}, 403)
-        action = ACTIONS.get(urlsplit(self.path).path)
-        if not action:
+        path = urlsplit(self.path).path
+        action = ACTIONS.get(path)
+        if not action and path != "/api/pair":
             return self.send_json({"ok": False, "error": "Not found."}, 404)
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = -1
-        if not 0 <= length <= MAX_BODY:
+        data = self.read_json()
+        if data is None:
             return self.send_json({"ok": False, "error": "Bad request."}, 400)
-        try:
-            data = json.loads(self.rfile.read(length) or b"{}")
-        except ValueError:
-            data = None
-        if not isinstance(data, dict):
-            return self.send_json({"ok": False, "error": "Bad request."}, 400)
+        self.close_connection = False
+        if path == "/api/pair":
+            try:
+                token = pair(data, self.client_address[0])
+            except HubError as err:
+                return self.send_json({"ok": False, "error": str(err)}, 403)
+            body = json.dumps({"ok": True, "message": "Paired. This phone is now a remote"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Set-Cookie", f"{COOKIE}={token}; Max-Age={COOKIE_AGE}; Path=/; "
+                                           "HttpOnly; SameSite=Strict")
+            for key, value in SECURITY_HEADERS.items():
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if not self.paired():
+            return self.need_pairing()
         try:
             self.send_json({"ok": True, "message": action(data)})
         except HubError as err:
@@ -501,6 +817,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    current_pin()  # make one on first start
     server = ThreadingHTTPServer((BIND, PORT), Handler)
     server.daemon_threads = True
     log(f"TV Hub: remote http://{local_ip()}:{PORT}/  TV screen http://localhost:{PORT}/tv"

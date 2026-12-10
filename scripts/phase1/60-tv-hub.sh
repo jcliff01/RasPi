@@ -5,6 +5,8 @@
 #   bash scripts/phase1/60-tv-hub.sh --kiosk     also show the home screen on the TV at every login
 #   bash scripts/phase1/60-tv-hub.sh --no-kiosk  stop showing it at login
 #   bash scripts/phase1/60-tv-hub.sh --remove    stop and remove the service, menu item and login item
+#   bash scripts/phase1/60-tv-hub.sh --pin       show the PIN phones use to pair (also on the TV home screen)
+#   bash scripts/phase1/60-tv-hub.sh --new-pin   make a new PIN and unpair every phone
 source "$(dirname "$0")/../lib.sh"
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -12,8 +14,28 @@ PORT=8080
 UNIT="$HOME/.config/systemd/user/tv-hub.service"
 AUTOSTART="$HOME/.config/autostart/tv-hub-kiosk.desktop"
 MENU="$HOME/.local/share/applications/tv-home.desktop"
+PIN_FILE="$HOME/.config/tv-hub/pin"
+DEVICES="$HOME/.config/tv-hub/devices.json"
 MODE="${1:-}"
-case "$MODE" in ""|--kiosk|--no-kiosk|--remove) ;; *) die "Unknown option '$MODE'. Use --kiosk, --no-kiosk or --remove." ;; esac
+case "$MODE" in ""|--kiosk|--no-kiosk|--remove|--pin|--new-pin) ;;
+  *) die "Unknown option '$MODE'. Use --kiosk, --no-kiosk, --remove, --pin or --new-pin." ;; esac
+
+if [ "$MODE" = "--pin" ]; then
+  [ -s "$PIN_FILE" ] || die "No PIN yet: install the hub first (bash $0)"
+  N=$(python3 -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))))' "$DEVICES" 2>/dev/null || echo 0)
+  ok "Phone pairing PIN: $(cat "$PIN_FILE")   ($N phone(s) paired)"
+  exit 0
+fi
+
+if [ "$MODE" = "--new-pin" ]; then
+  step "New PIN"
+  mkdir -p "$(dirname "$PIN_FILE")"
+  ( umask 077; python3 -I -c 'import secrets; print(f"{secrets.randbelow(10**6):06d}")' > "$PIN_FILE.tmp" )
+  mv -f "$PIN_FILE.tmp" "$PIN_FILE"
+  rm -f "$DEVICES"
+  ok "New PIN: $(cat "$PIN_FILE"). All phones are unpaired and need the new PIN."
+  exit 0
+fi
 
 if [ "$MODE" = "--remove" ]; then
   step "Remove TV Hub"
@@ -102,4 +124,6 @@ if command -v ufw >/dev/null && sudo -n ufw status 2>/dev/null | grep -q "Status
   warn "Firewall is on: allow the hub from the home network (see docs/phase-2-security-baseline.md, 2.4)."
 fi
 IP="$(hostname -I | awk '{print $1}')"
+for _ in $(seq 1 5); do [ -s "$PIN_FILE" ] && break; sleep 1; done
 ok "TV Hub running. Phone/PC: http://$IP:$PORT  (or http://$(hostname):$PORT)  TV: menu > Sound & Video > TV Home"
+echo "Phone pairing PIN: $(cat "$PIN_FILE" 2>/dev/null || echo 'not made yet')  (show it again: bash $0 --pin)"

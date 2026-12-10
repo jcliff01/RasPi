@@ -129,7 +129,8 @@ Ask Jake first (changes what happens at boot):
 
 ## 1.12 Optional: phone as a remote (KDE Connect)
 
-Only if Jake wants it. Explain the trade-off first: KDE Connect's touchpad/keyboard needs the
+Only if Jake wants it. Step 1.14 (the TV Remote page) now gives phones a touchpad and keyboard
+without any of this, so suggest skipping 1.12. Explain the trade-off first: KDE Connect's touchpad/keyboard needs the
 older X11 desktop instead of the default labwc (Wayland). Switching is usually fine but changes
 how the desktop runs and needs a reboot.
 
@@ -157,8 +158,9 @@ A small web app in `webui/` (Python standard library only, nothing to download).
   TV, change the volume, and send a YouTube or Spotify link to play on the TV.
 
 It can only start the fixed list of apps in `webui/server.py`; it never runs commands from the
-browser. It answers only devices on the home network (or Tailscale later), and has no password,
-so anyone on the home Wi-Fi can use the remote. Ask Jake first: this opens a page on the home
+browser. It answers only devices on the home network (or Tailscale later). Each phone pairs once
+with a 6-digit PIN that the hub makes on first start (in `~/.config/tv-hub/pin`, never in this
+repo); the TV's home screen shows it at the bottom. Ask Jake first: this opens a page on the home
 network.
 
 ```bash
@@ -181,6 +183,54 @@ without touching the TV: `TVHUB_DRYRUN=1 TVHUB_BIND=127.0.0.1 TVHUB_PORT=18080 p
 
 Known limits (untested on the TV so far): YouTube and YouTube Music share one Brave, so closing
 one closes both. If the TV volume says "Dummy Output", the TV is off or HDMI audio isn't detected.
+
+PIN: `bash scripts/phase1/60-tv-hub.sh --pin` shows it and how many phones are paired.
+`--new-pin` makes a new one and unpairs every phone (use it if a guest learned the PIN or a phone
+is lost). Don't write the PIN in this repo or in `PROGRESS.md`.
+
+## 1.14 Phone remote: arrows, touchpad and typing
+
+Turns the TV Hub page into a full remote for the family's Android phones. It adds a **Remote**
+tab (arrow pad with OK, Back, Exit, Full screen, play/pause/next/previous, type text on the TV)
+and a **Touchpad** tab (slide to move the pointer, tap to click, two fingers to scroll or
+right-click), plus a volume bar on every tab and Restart / Shut down buttons (with a "Are you
+sure?" box) on the Apps tab. No app store or APK: it's the same web page, saved to each phone's
+home screen.
+
+How it presses keys: the default desktop (labwc, Wayland) accepts a "virtual keyboard" and
+"virtual mouse" from programs. `wtype` and `wlrctl` use those (checked against labwc, Dec 2026).
+`playerctl` sends play/pause to whatever is playing in Brave or Chromium. These three come from
+the normal Raspberry Pi OS apt repo and are small. Nothing changes the desktop, users, groups or
+permissions; no switch to X11 is needed. (If Jake ever did switch to X11 for 1.12, the script
+installs `xdotool` instead.)
+
+Safety, explain to Jake in one sentence before running: the remote can now type on the TV, which
+is as powerful as a keyboard plugged into the Pi, so only phones that entered the PIN can use any
+button, and five wrong PINs lock pairing for 10 minutes.
+
+Needs 1.13 done and the desktop showing on the TV (the script checks both). Takes a minute.
+```bash
+bash scripts/phase1/70-phone-remote.sh
+```
+**Verify:** ends with `PASS: Phone remote ready. On a phone on the home Wi-Fi: http://... PIN: ...`
+(the script itself presses Shift and nudges the mouse one pixel, which proves the desktop accepts
+them). Then Jake, on his phone (numbered steps for him):
+1. Open Chrome and go to the address shown (e.g. `http://192.168.1.x:8080`).
+2. Type the PIN from the bottom of the TV home screen (or the one Claude tells him) and his name.
+3. Remote tab: press ▶ and OK; the TV reacts. Touchpad tab: the pointer moves on the TV.
+4. Chrome menu (⋮) > **Add to Home screen** > Add. A "TV Remote" icon appears.
+Ask him to confirm each works, then tick 1.14. Each family phone repeats steps 1, 2 and 4.
+
+If a test press fails: check `echo $XDG_RUNTIME_DIR; ls /run/user/$(id -u)/` shows `wayland-0`
+(or `wayland-1`), that Jake sees the desktop on the TV, and `journalctl --user -u tv-hub -n 30`.
+Don't switch to X11 to fix it without asking Jake.
+
+Known limits: the page is plain `http` on the home network, so Chrome opens the home-screen icon
+in a normal tab (with the address bar) rather than as a full app; that's fine. Keys go to
+whichever window is in front on the TV. Stremio's own "back" is Exit (Esc); in YouTube, Back goes
+to the previous page. The power buttons use `systemctl`, falling back to `cliff`'s passwordless
+sudo. Touchpad speed has a slider; if scrolling feels too fast or slow, change `steps * 15` in
+`action_pointer` in `webui/server.py`.
 
 ## Phase 1 done when
 

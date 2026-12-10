@@ -271,6 +271,12 @@ async function refresh() {
     const strong = document.createElement("strong");
     strong.textContent = s.remote_url.replace(/\/$/, "");
     remote.appendChild(strong);
+    if (s.pin) {
+      remote.appendChild(document.createTextNode("  ·  PIN "));
+      const pin = document.createElement("strong");
+      pin.textContent = s.pin;
+      remote.appendChild(pin);
+    }
     const sys = s.system || {}, bits = [];
     if (s.volume && s.volume.available && s.volume.dummy) bits.push('<span class="warn">No TV sound found</span>');
     if (sys.temp_c != null) bits.push(Math.round(sys.temp_c) + "°C");
