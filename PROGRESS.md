@@ -23,7 +23,7 @@ Add notes to the log at the bottom. Never write secrets here.
 - [ ] 1.14 Phone remote (`70-phone-remote.sh`): arrows, touchpad and typing work from Jake's phone, saved to his home screen
 
 ## Phase 2: Security baseline (start only after phase 1 and Jake's OK)
-- [ ] 2.1 Automatic security updates
+- [x] 2.1 Automatic security updates
 - [ ] 2.2 SSH key login works from Jake's PC (tested in a second window)
 - [ ] 2.3 SSH passwords off (only after 2.2, with Jake's OK)
 - [ ] 2.4 Firewall (ufw) on, SSH still reachable
@@ -48,3 +48,5 @@ Add notes to the log at the bottom. Never write secrets here.
 - 2026-12-10: TV Hub remote: added a read-only Pi health section (CPU, memory, swap, disks, temperature, power/throttling, busiest programs, signed-in sessions, devices using the remote).
 - 2026-12-10: 1.6: verify.sh passed (all 11 checks); Jake approved the reboot; rebooting.
 - 2026-12-10: Added 1.14 phone remote (Remote and Touchpad tabs in the TV Hub page, wtype/wlrctl/playerctl). Hub now asks each phone for a PIN once; re-run `60-tv-hub.sh` after pulling. Not run on the Pi yet.
+- 2026-12-10: Pi came back after the reboot. Health and security check: temp 55 °C, not throttled, 16 GB free, no failed services. WayVNC for Pi Connect failed to start (shell access still works). Open: no firewall, SSH accepts passwords, rpcbind (NFS) listening on port 111.
+- 2026-12-10: Jake OK'd starting phase 2 before phase 1's on-TV checks. 2.1 done: unattended-upgrades enabled and active, auto-installs Debian and Debian-Security updates daily. Raspberry Pi archive (kernel, firmware) and Flatpaks are not included: update those monthly by hand.
