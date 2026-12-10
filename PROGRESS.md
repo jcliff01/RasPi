@@ -12,7 +12,7 @@ Add notes to the log at the bottom. Never write secrets here.
 - [x] 1.3 Flathub + Stremio installed (`30-stremio.sh`)
 - [x] 1.4 RetroArch installed, ROM folders created (`40-retroarch.sh`)
 - [x] 1.5 Menu shortcuts: YouTube, YouTube Music, Spotify (`50-shortcuts.sh`)
-- [ ] 1.6 `verify.sh` passes, Jake approved reboot, Pi rebooted
+- [x] 1.6 `verify.sh` passes, Jake approved reboot, Pi rebooted
 - [ ] 1.7 Jake checked on the TV: Stremio signed in, addons visible, 1080p stream plays smoothly
 - [ ] 1.8 Jake checked: YouTube plays without ads, YouTube Music plays, Spotify plays
 - [ ] 1.9 Stremio cache capped in Stremio settings (Jake, on the TV)
@@ -45,4 +45,6 @@ Add notes to the log at the bottom. Never write secrets here.
 - 2026-12-10: 1.3 done: Stremio 1.3.1 from Flathub (first try failed: sudo timeout expired; Jake ran sudo -v). 18 GB free after.
 - 2026-12-10: 1.4 done: RetroArch 1.22.2 from Flathub, can read ~/ROMs and /media; ROM folders created. 16 GB free after.
 - 2026-12-10: 1.5 done: YouTube and YouTube Music shortcuts (Brave), Spotify (web) in Chromium with Widevine.
+- 2026-12-10: TV Hub remote: added a read-only Pi health section (CPU, memory, swap, disks, temperature, power/throttling, busiest programs, signed-in sessions, devices using the remote).
+- 2026-12-10: 1.6: verify.sh passed (all 11 checks); Jake approved the reboot; rebooting.
 - 2026-12-10: Added 1.14 phone remote (Remote and Touchpad tabs in the TV Hub page, wtype/wlrctl/playerctl). Hub now asks each phone for a PIN once; re-run `60-tv-hub.sh` after pulling. Not run on the Pi yet.

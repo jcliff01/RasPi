@@ -58,7 +58,10 @@ an app. **Go to desktop** closes the home screen.
 
 - **Apps:** tap an app to open it on the TV, or **Close** to close it. **Close everything** gets you
   back to the home screen. Paste a YouTube or Spotify link and tap **Play**. **Restart** and
-  **Shut down** the Pi are at the bottom (they ask first).
+  **Shut down** the Pi are at the bottom (they ask first). Tap **Show** next to **Pi health** to see
+  CPU, memory, disk space, temperature, the busiest programs, who is signed in to the Pi (TV
+  desktop, PuTTY/SSH) and which phones or PCs used the remote in the last 10 minutes. A yellow
+  line means something needs a look (too hot, weak power supply, memory or SD card almost full).
 - **Remote:** arrows and **OK** to move around, **Back**, **Exit (Esc)** to leave a video or full
   screen, ⏯ play/pause, and **Type on the TV**: tap a search box on the TV first, then type a word
   on your phone and tap **Send**. Hold an arrow to keep moving.

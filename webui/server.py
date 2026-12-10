@@ -3,6 +3,7 @@
 
   http://<pi>:8080/     the remote (phone or PC)
   http://<pi>:8080/tv   the home screen shown full screen on the TV
+  The remote also has a read-only "Pi health" section (CPU, memory, disk, who is signed in).
 
 Runs as a systemd user service (installed by scripts/phase1/60-tv-hub.sh) and uses
 only the Python standard library. It can start and stop the fixed list of apps below,
@@ -258,6 +259,219 @@ def system_state() -> dict:
     except (OSError, ValueError, IndexError):
         pass
     return state
+
+
+# ---------- diagnostics (CPU, memory, disk, who is using the Pi) ----------
+
+_diag_lock = threading.Lock()
+_cpu_prev: dict = {}          # last /proc sample: {"t", "total", "idle", "cores", "procs"}
+_cpu_last: dict = {}          # last computed result
+_visitors: dict[str, dict] = {}  # remote-page devices: ip -> {"device", "seen"}
+VISITOR_WINDOW = 600          # "active" = used the remote in the last 10 minutes
+PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
+
+
+def note_visitor(ip: str, user_agent: str) -> None:
+    ua = user_agent.lower()
+    if ip.startswith("127.") or ip == "::1":
+        device = "This Pi (TV screen)"
+    elif "android" in ua:
+        device = "Android phone" if "mobile" in ua else "Android tablet"
+    elif "iphone" in ua or "ipad" in ua:
+        device = "iPhone/iPad"
+    elif "windows" in ua:
+        device = "Windows PC"
+    elif "mac os" in ua:
+        device = "Mac"
+    elif "linux" in ua:
+        device = "Linux computer"
+    else:
+        device = "Unknown device"
+    with _diag_lock:
+        _visitors[ip] = {"device": device, "seen": time.time()}
+        if len(_visitors) > 50:  # keep it small
+            oldest = min(_visitors, key=lambda k: _visitors[k]["seen"])
+            del _visitors[oldest]
+
+
+def _read_cpu() -> dict:
+    sample: dict = {"t": time.monotonic(), "cores": [], "procs": {}}
+    for line in Path("/proc/stat").read_text().splitlines():
+        if not line.startswith("cpu"):
+            break
+        name, *vals = line.split()
+        nums = [int(v) for v in vals[:8]]
+        total, idle = sum(nums), nums[3] + nums[4]  # idle + iowait
+        if name == "cpu":
+            sample["total"], sample["idle"] = total, idle
+        else:
+            sample["cores"].append((total, idle))
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            raw = (entry / "stat").read_text()
+        except OSError:
+            continue
+        comm = raw[raw.find("(") + 1:raw.rfind(")")]
+        rest = raw[raw.rfind(")") + 2:].split()
+        try:
+            ticks, mem = int(rest[11]) + int(rest[12]), int(rest[21]) * PAGE_SIZE
+        except (IndexError, ValueError):
+            continue
+        try:  # PSS splits shared memory fairly (RSS would count Brave's shared pages 20 times)
+            for line in (entry / "smaps_rollup").read_text().splitlines():
+                if line.startswith("Pss:"):
+                    mem = int(line.split()[1]) * 1024
+                    break
+        except (OSError, ValueError, IndexError):
+            pass  # other users' programs: RSS is the best we can read
+        sample["procs"][int(entry.name)] = (comm, ticks, mem)
+    return sample
+
+
+def _pct(busy: int, total: int) -> float:
+    return round(100 * busy / total, 1) if total > 0 else 0.0
+
+
+def cpu_state() -> dict:
+    """CPU use since the last look (at most every 2 s), and the busiest programs, grouped by name."""
+    global _cpu_prev, _cpu_last
+    with _diag_lock:
+        now = time.monotonic()
+        if _cpu_last and now - _cpu_prev["t"] < 2:
+            return _cpu_last
+        if not _cpu_prev or now - _cpu_prev["t"] > 30:  # stale: measure a fresh half second
+            _cpu_prev = _read_cpu()
+            time.sleep(0.5)
+        cur = _read_cpu()
+        prev = _cpu_prev
+        dt = cur["total"] - prev["total"]
+        cores = [_pct((t - pt) - (i - pi), t - pt)
+                 for (t, i), (pt, pi) in zip(cur["cores"], prev["cores"])]
+        groups: dict[str, dict] = {}
+        for pid, (comm, ticks, mem) in cur["procs"].items():
+            old = prev["procs"].get(pid)
+            busy = ticks - old[1] if old and old[0] == comm else 0
+            g = groups.setdefault(comm, {"name": comm, "cpu": 0, "mem": 0, "count": 0})
+            g["cpu"] += max(busy, 0)
+            g["mem"] += mem
+            g["count"] += 1
+        top = sorted(groups.values(), key=lambda g: (g["cpu"], g["mem"]), reverse=True)[:6]
+        top_mem = sorted(groups.values(), key=lambda g: g["mem"], reverse=True)[:6]
+        fmt = lambda g: {"name": g["name"], "count": g["count"],
+                         "cpu": _pct(g["cpu"], dt), "mem_mb": g["mem"] // 2**20}
+        _cpu_prev = cur
+        _cpu_last = {"percent": _pct(dt - (cur["idle"] - prev["idle"]), dt), "cores": cores,
+                     "top_cpu": [fmt(g) for g in top], "top_mem": [fmt(g) for g in top_mem]}
+        return _cpu_last
+
+
+def throttle_state() -> dict:
+    """Decode `vcgencmd get_throttled` into plain words (power supply and heat problems)."""
+    if not shutil.which("vcgencmd"):
+        return {}
+    _, out = run(["vcgencmd", "get_throttled"])
+    try:
+        bits = int(out.strip().split("=")[1], 16)
+    except (IndexError, ValueError):
+        return {}
+    now, ever = [], []
+    for bit, text in ((0, "power supply too weak"), (1, "CPU speed capped"),
+                      (2, "CPU slowed down"), (3, "running hot")):
+        if bits & (1 << bit):
+            now.append(text)
+        if bits & (1 << (bit + 16)):
+            ever.append(text)
+    return {"now": now, "since_boot": ever}
+
+
+def memory_state() -> dict:
+    info = {}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        key, _, value = line.partition(":")
+        info[key] = int(value.split()[0]) * 1024
+    total, avail = info.get("MemTotal", 0), info.get("MemAvailable", 0)
+    swap_total, swap_free = info.get("SwapTotal", 0), info.get("SwapFree", 0)
+    return {"total_mb": total // 2**20, "used_mb": (total - avail) // 2**20,
+            "percent": _pct(total - avail, total),
+            "swap_total_mb": swap_total // 2**20, "swap_used_mb": (swap_total - swap_free) // 2**20,
+            "swap_percent": _pct(swap_total - swap_free, swap_total)}
+
+
+def disk_state() -> list[dict]:
+    disks, seen = [], set()
+    for line in Path("/proc/mounts").read_text().splitlines():
+        dev, mount, fstype = line.split()[:3]
+        if not dev.startswith("/dev/") or "loop" in dev or "zram" in dev or dev in seen:
+            continue
+        seen.add(dev)
+        mount = mount.replace("\\040", " ")
+        try:
+            u = shutil.disk_usage(mount)
+        except OSError:
+            continue
+        label = {"/": "SD card (system)", "/boot/firmware": "SD card (boot)"}.get(mount, mount)
+        disks.append({"label": label, "mount": mount, "total_gb": round(u.total / 1e9, 1),
+                      "used_gb": round(u.used / 1e9, 1), "free_gb": round(u.free / 1e9, 1),
+                      "percent": _pct(u.used, u.total)})
+    return disks
+
+
+def session_users() -> list[dict]:
+    """Who is signed in: the TV desktop, SSH (PuTTY) windows, the keyboard console."""
+    if not shutil.which("loginctl"):
+        return []
+    _, out = run(["loginctl", "list-sessions", "--no-legend"])
+    ids = [line.split()[0] for line in out.splitlines() if line.split()]
+    if not ids:
+        return []
+    props = ["Id", "Name", "Class", "Type", "Remote", "RemoteHost", "Service", "TTY", "Timestamp", "State"]
+    _, out = run(["loginctl", "show-session", *ids, *[a for p in props for a in ("-p", p)]])
+    users = []
+    for block in out.strip().split("\n\n"):
+        s = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+        if s.get("Class") != "user":
+            continue
+        service, tty = s.get("Service", ""), s.get("TTY", "")
+        if s.get("Remote") == "yes" or service == "sshd":
+            how = f"SSH from {s.get('RemoteHost') or 'unknown'}"
+        elif s.get("Type") in ("wayland", "x11"):
+            how = "TV desktop"
+        elif tty:
+            how = f"Keyboard console ({tty})"
+        else:
+            how = service or "Other"
+        users.append({"user": s.get("Name", "?"), "how": how, "since": s.get("Timestamp", ""),
+                      "state": s.get("State", "")})
+    return users
+
+
+def remote_devices() -> list[dict]:
+    now = time.time()
+    with _diag_lock:
+        rows = [{"ip": ip, "device": v["device"], "seconds_ago": int(now - v["seen"])}
+                for ip, v in _visitors.items() if now - v["seen"] < VISITOR_WINDOW]
+    return sorted(rows, key=lambda r: r["seconds_ago"])
+
+
+def diagnostics() -> dict:
+    freq = {}
+    try:
+        cpu0 = Path("/sys/devices/system/cpu/cpu0/cpufreq")
+        freq = {"mhz": int((cpu0 / "scaling_cur_freq").read_text()) // 1000,
+                "max_mhz": int((cpu0 / "scaling_max_freq").read_text()) // 1000}
+    except (OSError, ValueError):
+        pass
+    return {
+        "cpu": {**cpu_state(), **freq, "load": [round(x, 2) for x in os.getloadavg()],
+                "count": os.cpu_count()},
+        "memory": memory_state(),
+        "disks": disk_state(),
+        "health": {**system_state(), "throttle": cached("throttle", 10, throttle_state)},
+        "users": cached("users", 5, session_users),
+        "devices": remote_devices(),
+    }
 
 
 def local_ip() -> str:
@@ -713,7 +927,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         # Skip the frequent, boring ones (keeps the SD card's log small).
-        if not any(p in self.path for p in ("/api/status", "/api/pointer", "/api/key")):
+        if not any(p in self.path for p in ("/api/status", "/api/diagnostics", "/api/pointer", "/api/key")):
             log(f"{self.client_address[0]} {fmt % args}")
 
     def send_body(self, code: int, ctype: str, body: bytes) -> None:
@@ -759,7 +973,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             if not self.paired():
                 return self.need_pairing()
+            note_visitor(self.client_address[0], self.headers.get("User-Agent", ""))
             return self.send_json(status(local=is_loopback(self.client_address[0])))
+        if path == "/api/diagnostics":
+            if not self.paired():
+                return self.need_pairing()
+            return self.send_json(diagnostics())
         page = PAGES.get(path)
         if not page:
             return self.send_json({"ok": False, "error": "Not found."}, 404)
