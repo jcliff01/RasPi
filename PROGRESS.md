@@ -1,0 +1,37 @@
+# Build progress for redcell03
+
+Claude: tick a box only after its Verify check passes, then commit and push.
+Add notes to the log at the bottom. Never write secrets here.
+
+## Phase 0: Check the Pi (every session)
+- [ ] `scripts/phase0-check.sh` passes (Pi 5, arm64, desktop, sudo, internet, free space)
+
+## Phase 1: Media station
+- [ ] 1.1 System updated, base tools installed (`10-system-update.sh`)
+- [ ] 1.2 Brave installed (`20-brave.sh`)
+- [ ] 1.3 Flathub + Stremio installed (`30-stremio.sh`)
+- [ ] 1.4 RetroArch installed, ROM folders created (`40-retroarch.sh`)
+- [ ] 1.5 Menu shortcuts: YouTube, YouTube Music, Spotify (`50-shortcuts.sh`)
+- [ ] 1.6 `verify.sh` passes, Jake approved reboot, Pi rebooted
+- [ ] 1.7 Jake checked on the TV: Stremio signed in, addons visible, 1080p stream plays smoothly
+- [ ] 1.8 Jake checked: YouTube plays without ads, YouTube Music plays, Spotify plays
+- [ ] 1.9 Stremio cache capped in Stremio settings (Jake, on the TV)
+- [ ] 1.10 Controller paired, a test game runs in RetroArch
+- [ ] 1.11 TV comfort: desktop auto-login on, apps pinned to taskbar
+- [ ] 1.12 (Optional, Jake decides) Phone remote via KDE Connect (needs X11 switch)
+
+## Phase 2: Security baseline (start only after phase 1 and Jake's OK)
+- [ ] 2.1 Automatic security updates
+- [ ] 2.2 SSH key login works from Jake's PC (tested in a second window)
+- [ ] 2.3 SSH passwords off (only after 2.2, with Jake's OK)
+- [ ] 2.4 Firewall (ufw) on, SSH still reachable
+- [ ] 2.5 Separate limited `tv` user for the TV session (Jake decides)
+
+## Phase 3+: Home server (plans only, see docs/later-phases.md)
+- [ ] Decisions recorded below for each phase before any work
+
+## Decisions from Jake
+<!-- Format: YYYY-MM-DD: decision. No secrets, no account names. -->
+
+## Log
+<!-- Format: YYYY-MM-DD: what happened, versions, errors and fixes. -->

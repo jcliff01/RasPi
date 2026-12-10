@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(sudo mkfs:*)",
+      "Bash(sudo dd:*)",
+      "Bash(sudo wipefs:*)",
+      "Bash(sudo parted:*)",
+      "Bash(sudo fdisk:*)",
+      "Bash(sudo cryptsetup:*)",
+      "Bash(sudo rm:*)",
+      "Bash(rm -rf:*)",
+      "Bash(sudo reboot:*)",
+      "Bash(sudo shutdown:*)",
+      "Bash(sudo poweroff:*)",
+      "Bash(sudo ufw:*)",
+      "Bash(sudo passwd:*)",
+      "Bash(sudo useradd:*)",
+      "Bash(sudo userdel:*)",
+      "Bash(sudo usermod:*)",
+      "Bash(sudo raspi-config:*)",
+      "Bash(sudo nmcli:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)"
+    ],
+    "deny": [
+      "Read(./secrets/**)"
+    ]
+  }
+}

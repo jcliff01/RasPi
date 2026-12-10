@@ -1,0 +1,16 @@
+# Never commit secrets or machine output
+secrets/
+*.key
+*.pem
+*.env
+.env*
+*.log
+raspi-logs/
+.claude/settings.local.json
+
+# Never commit game files or downloads
+ROMs/
+*.zip
+*.7z
+*.iso
+*.chd
