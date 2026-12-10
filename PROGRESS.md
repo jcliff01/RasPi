@@ -26,7 +26,7 @@ Add notes to the log at the bottom. Never write secrets here.
 - [x] 2.1 Automatic security updates
 - [ ] 2.2 SSH key login works from Jake's PC (tested in a second window)
 - [ ] 2.3 SSH passwords off (only after 2.2, with Jake's OK)
-- [ ] 2.4 Firewall (ufw) on, SSH still reachable
+- [ ] 2.4 Firewall (ufw) on, SSH still reachable (on 2026-12-10; waiting for Jake to check PuTTY and the phone remote)
 - [ ] 2.5 Separate limited `tv` user for the TV session (Jake decides)
 
 ## Phase 3+: Home server (plans only, see docs/later-phases.md)
@@ -50,3 +50,6 @@ Add notes to the log at the bottom. Never write secrets here.
 - 2026-12-10: Added 1.14 phone remote (Remote and Touchpad tabs in the TV Hub page, wtype/wlrctl/playerctl). Hub now asks each phone for a PIN once; re-run `60-tv-hub.sh` after pulling. Not run on the Pi yet.
 - 2026-12-10: Pi came back after the reboot. Health and security check: temp 55 °C, not throttled, 16 GB free, no failed services. WayVNC for Pi Connect failed to start (shell access still works). Open: no firewall, SSH accepts passwords, rpcbind (NFS) listening on port 111.
 - 2026-12-10: Jake OK'd starting phase 2 before phase 1's on-TV checks. 2.1 done: unattended-upgrades enabled and active, auto-installs Debian and Debian-Security updates daily. Raspberry Pi archive (kernel, firmware) and Flatpaks are not included: update those monthly by hand.
+- 2026-12-10: 2.2 started: Jake's PuTTYgen public key (RSA 2048, rsa-key-20261210) added to ~/.ssh/authorized_keys. His test login still used the password (PuTTY didn't offer the key), so 2.2 isn't verified yet and 2.3 (passwords off) waits for it.
+- 2026-12-10: 2.4: ufw installed and on. Deny incoming by default; allowed from 192.168.1.0/24 only: 22/tcp (SSH), 8080/tcp (TV Hub), 5353/udp (mDNS, so redcell03.local keeps working; not in the doc). Not ticked until Jake confirms a new PuTTY window and the phone remote work. More ports to come later: open each one only when needed.
+- 2026-12-10: TV Hub Games tab: upload, list and delete ROMs in ~/ROMs/<console> from a paired phone or PC (raw upload with progress, per-console file types, no overwrite, 1.5 GB limit, keeps 3 GB free, BIOS also copied to RetroArch's system folder). `#games` in the URL opens the tab. Tested on a scratch server (upload, duplicates, bad names and types, cut-off upload, delete, unpaired = 401). Hub restarted with 60-tv-hub.sh, which also turned on the 1.14 PIN pairing; 60-tv-hub.sh no longer warns when the firewall already allows port 8080.

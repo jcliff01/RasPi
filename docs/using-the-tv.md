@@ -24,8 +24,10 @@ protected audio. Sign in once.
 Share + PS until the light flashes; 8BitDo: see its manual). On the TV, click the Bluetooth icon
 at the top right > Add Device > pick the controller. USB controllers just plug in.
 
-**Add your games:** ROMs go in the `ROMs` folder in the home folder, one subfolder per console
-(`nes`, `snes`, `gba`, `megadrive`, `n64`, `psx` and so on). From Windows Command Prompt:
+**Add your games:** the easiest way is the **Games** tab of the TV remote (see TV Hub below): pick
+the console, choose the files on your phone or PC, tap **Upload**. Games go into the `ROMs`
+folder in the home folder, one subfolder per console (`nes`, `snes`, `gba`, `megadrive`, `n64`,
+`psx` and so on). For lots of games at once, from Windows Command Prompt:
 
 ```
 pscp -r C:\path\to\snes\* cliff@redcell03:ROMs/snes/
@@ -54,7 +56,7 @@ an app. **Go to desktop** closes the home screen.
 **On your phone or PC:** open the address shown at the bottom of the TV home screen, e.g.
 `http://192.168.1.x:8080` (on the PC, `http://redcell03:8080` also works). The first time, type the
 **PIN** shown next to it on the TV and your name. On Android, use Chrome's menu (⋮) >
-**Add to Home screen** to get a TV Remote icon. The remote has three tabs:
+**Add to Home screen** to get a TV Remote icon. The remote has four tabs:
 
 - **Apps:** tap an app to open it on the TV, or **Close** to close it. **Close everything** gets you
   back to the home screen. Paste a YouTube or Spotify link and tap **Play**. **Restart** and
@@ -67,6 +69,14 @@ an app. **Go to desktop** closes the home screen.
   on your phone and tap **Send**. Hold an arrow to keep moving.
 - **Touchpad:** slide a finger to move the pointer, tap to click, two fingers up/down to scroll,
   two-finger tap to right-click.
+- **Games:** add and remove RetroArch games. Pick the console, tap **Choose files** (you can pick
+  several), then **Upload** and watch the bar. Each console only takes its own file types (for
+  example `.nes` or `.zip` for NES); a game that's already there isn't replaced (delete it first);
+  and uploads stop if the SD card would drop below 3 GB free. Files up to 1.5 GB (a PlayStation
+  disc). The list shows the games on the Pi, with **Delete** next to each. BIOS files picked
+  under **BIOS files** are also copied to where RetroArch looks for them. After adding games, in
+  RetroArch: Import Content > Scan Directory > `ROMs`. Tip: `http://192.168.1.x:8080/#games`
+  opens this tab directly.
 
 The volume bar is at the bottom of every tab.
 

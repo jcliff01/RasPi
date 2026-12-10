@@ -120,7 +120,8 @@ curl -fsS --max-time 5 "http://127.0.0.1:$PORT/api/status" \
 if ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null && ! command -v brave-browser >/dev/null; then
   warn "No browser for the TV home screen yet (1.2 / 1.5 install Brave and Chromium). The phone remote works now."
 fi
-if command -v ufw >/dev/null && sudo -n ufw status 2>/dev/null | grep -q "Status: active"; then
+if command -v ufw >/dev/null && UFW="$(sudo -n ufw status 2>/dev/null)" && grep -q "Status: active" <<<"$UFW" \
+   && ! grep -qE "^$PORT/tcp +ALLOW" <<<"$UFW"; then
   warn "Firewall is on: allow the hub from the home network (see docs/phase-2-security-baseline.md, 2.4)."
 fi
 IP="$(hostname -I | awk '{print $1}')"

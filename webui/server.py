@@ -10,6 +10,8 @@ only the Python standard library. It can start and stop the fixed list of apps b
 change the volume, open YouTube or Spotify links, and (step 1.14) act as a remote:
 arrow keys, OK, back, a touchpad, typing text, play/pause, and restart/shut down.
 It never runs a command sent by a browser: every button maps to a fixed program here.
+The Games tab uploads, lists and deletes RetroArch game files in ~/ROMs/<console>, only
+with that console's file types, never replacing a file, keeping 3 GB of the SD card free.
 
 Safety:
   - Answers only devices on the home network, the Pi itself, or Tailscale (100.64.0.0/10).
@@ -43,7 +45,7 @@ import time
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
@@ -61,6 +63,10 @@ PIN_TRIES, PIN_LOCK_S = 5, 600
 KIOSK_SCRIPT = HERE / "tv-kiosk.sh"
 MAX_BODY = 4096
 SINK = "@DEFAULT_AUDIO_SINK@"
+ROMS = Path(os.environ.get("TVHUB_ROMS") or Path.home() / "ROMs")
+RA_SYSTEM = Path.home() / ".var/app/org.libretro.RetroArch/config/retroarch/system"
+MAX_UPLOAD = 1536 * 1024 * 1024     # 1.5 GB: big enough for a PlayStation disc image
+KEEP_FREE = 3 * 1024 ** 3           # never fill the SD card below 3 GB free
 
 # The only apps the hub can start. Order = order on screen.
 APPS = [
@@ -806,6 +812,121 @@ ACTIONS = {
 }
 
 
+# ---------- games (ROMs): list, upload, delete in ~/ROMs/<system> ----------
+# Only these folders, only these file types. Files are stored, never run by the hub.
+
+_ARCHIVES = (".zip", ".7z")
+SYSTEMS = {  # folder -> (label, allowed file endings)
+    "nes": ("NES", (".nes", ".fds", ".unf", ".unif") + _ARCHIVES),
+    "snes": ("Super Nintendo", (".sfc", ".smc", ".fig", ".swc", ".bs") + _ARCHIVES),
+    "n64": ("Nintendo 64", (".n64", ".z64", ".v64") + _ARCHIVES),
+    "gb": ("Game Boy", (".gb",) + _ARCHIVES),
+    "gbc": ("Game Boy Color", (".gbc", ".gb") + _ARCHIVES),
+    "gba": ("Game Boy Advance", (".gba",) + _ARCHIVES),
+    "megadrive": ("Sega Genesis", (".md", ".gen", ".smd", ".bin") + _ARCHIVES),
+    "mastersystem": ("Sega Master System", (".sms",) + _ARCHIVES),
+    "gamegear": ("Sega Game Gear", (".gg",) + _ARCHIVES),
+    "psx": ("PlayStation", (".cue", ".bin", ".chd", ".pbp", ".m3u", ".iso", ".img")),
+    "pcengine": ("PC Engine / TurboGrafx", (".pce", ".cue", ".bin", ".chd") + _ARCHIVES),
+    "atari2600": ("Atari 2600", (".a26", ".bin") + _ARCHIVES),
+    "arcade": ("Arcade", _ARCHIVES),
+    "bios": ("BIOS files", (".bin", ".rom", ".zip")),
+}
+_rom_lock = threading.Lock()
+
+
+def rom_target(system: str, name: str) -> Path:
+    """The file's place in ~/ROMs/<system>, or HubError if the name or type isn't allowed."""
+    if system not in SYSTEMS:
+        raise HubError("Pick a game system first.")
+    name = name.strip()
+    bad = set('/\\:*?"<>|')
+    if (not name or len(name) > 150 or name.startswith(".") or any(c in bad for c in name)
+            or not name.isprintable()):
+        raise HubError("That file name can't be used. Rename it on your phone or PC and try again.")
+    if not name.lower().endswith(SYSTEMS[system][1]):
+        kinds = ", ".join(SYSTEMS[system][1])
+        raise HubError(f"{SYSTEMS[system][0]} games must be one of: {kinds}")
+    return ROMS / system / name
+
+
+def roms_state() -> dict:
+    ROMS.mkdir(exist_ok=True)
+    systems = []
+    for key, (label, exts) in SYSTEMS.items():
+        games = []
+        folder = ROMS / key
+        if folder.is_dir():
+            for p in folder.iterdir():
+                if p.name.startswith(".") or not p.is_file() or p.is_symlink():
+                    continue
+                st = p.stat()
+                games.append({"name": p.name, "mb": round(st.st_size / 1048576, 1),
+                              "added": time.strftime("%Y-%m-%d", time.localtime(st.st_mtime))})
+        games.sort(key=lambda g: g["name"].lower())
+        systems.append({"id": key, "label": label, "types": list(exts), "games": games})
+    free = shutil.disk_usage(ROMS).free
+    return {"ok": True, "systems": systems, "free_gb": round(free / 1024 ** 3, 1),
+            "room_mb": max(0, (free - KEEP_FREE) // 1048576),
+            "max_mb": MAX_UPLOAD // 1048576}
+
+
+def save_rom(system: str, name: str, length: int, stream) -> str:
+    """Copy an upload into place: into a hidden temp file first, then link it in, so a
+    half-sent file never shows up and an existing game is never overwritten."""
+    target = rom_target(system, name)
+    if length <= 0:
+        raise HubError("That file is empty.")
+    if length > MAX_UPLOAD:
+        raise HubError(f"That file is too big (the limit is {MAX_UPLOAD // 1048576} MB).")
+    with _rom_lock:
+        if shutil.disk_usage(ROMS).free - length < KEEP_FREE:
+            raise HubError("Not enough room on the SD card: it needs 3 GB left free.")
+        if target.exists():
+            raise HubError(f"{target.name} is already there. Delete the old one first.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(f".upload-{secrets.token_hex(6)}.part")
+    left = length
+    try:
+        with open(tmp, "xb") as f:
+            while left:
+                chunk = stream.read(min(left, 1 << 20))
+                if not chunk:
+                    raise HubError("The upload stopped part way. Try again.")
+                f.write(chunk)
+                left -= len(chunk)
+        with _rom_lock:
+            try:
+                os.link(tmp, target)   # fails if a file with this name appeared meanwhile
+            except FileExistsError:
+                raise HubError(f"{target.name} is already there. Delete the old one first.")
+        if system == "bios":           # RetroArch looks for BIOS files in its own folder
+            RA_SYSTEM.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(target, RA_SYSTEM / target.name)
+    finally:
+        tmp.unlink(missing_ok=True)
+    log(f"games: added {system}/{target.name} ({length // 1048576} MB)")
+    return f"Added {target.name}. In RetroArch: Import Content, Scan Directory, ROMs."
+
+
+def action_rom_delete(data: dict) -> str:
+    system, name = str(data.get("system", "")), str(data.get("name", ""))
+    target = rom_target(system, name)
+    if not target.is_file() or target.is_symlink():
+        raise HubError("That game isn't there any more.")
+    if DRY_RUN:
+        log(f"games: would delete {system}/{name} (dry run)")
+        return f"Test mode: {name} not deleted"
+    target.unlink()
+    if system == "bios":
+        (RA_SYSTEM / target.name).unlink(missing_ok=True)
+    log(f"games: deleted {system}/{name}")
+    return f"Deleted {name}"
+
+
+ACTIONS["/api/roms/delete"] = action_rom_delete
+
+
 # ---------- pairing: each phone enters the PIN once ----------
 
 _pair_lock = threading.Lock()
@@ -979,6 +1100,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self.paired():
                 return self.need_pairing()
             return self.send_json(diagnostics())
+        if path == "/api/roms":
+            if not self.paired():
+                return self.need_pairing()
+            return self.send_json(roms_state())
         page = PAGES.get(path)
         if not page:
             return self.send_json({"ok": False, "error": "Not found."}, 404)
@@ -1003,7 +1128,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.headers.get("X-TV-Hub") != "1":
             return self.send_json({"ok": False, "error": "Missing X-TV-Hub header."}, 403)
-        path = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        path = url.path
+        if path == "/api/roms/upload":
+            return self.upload_rom(url.query)
         action = ACTIONS.get(path)
         if not action and path != "/api/pair":
             return self.send_json({"ok": False, "error": "Not found."}, 404)
@@ -1033,6 +1161,35 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "message": action(data)})
         except HubError as err:
             self.send_json({"ok": False, "error": str(err)}, 400)
+
+    def upload_rom(self, query: str) -> None:
+        """The file is the raw request body; the system and file name are in the URL.
+        Everything is checked before any of the body is read."""
+        if not self.paired():
+            return self.need_pairing()
+        q = parse_qs(query)
+        system = (q.get("system") or [""])[0]
+        name = (q.get("name") or [""])[0]
+        try:
+            length = int(self.headers.get("Content-Length") or -1)
+        except ValueError:
+            length = -1
+        if length < 0:
+            return self.send_json({"ok": False, "error": "Bad request."}, 400)
+        if DRY_RUN:
+            return self.send_json({"ok": False, "error": "Test mode: uploads are off."}, 400)
+        self.connection.settimeout(120)  # give up on a phone that went away mid-upload
+        try:
+            message = save_rom(system, name, length, self.rfile)
+        except HubError as err:
+            return self.send_json({"ok": False, "error": str(err)}, 400)
+        except OSError as err:
+            log(f"games: upload failed: {err}")
+            return self.send_json({"ok": False, "error": "The upload failed. Try again."}, 500)
+        finally:
+            self.connection.settimeout(None)
+        self.close_connection = False
+        self.send_json({"ok": True, "message": message})
 
 
 def main() -> None:

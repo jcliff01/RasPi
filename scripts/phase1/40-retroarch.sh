@@ -24,6 +24,7 @@ cat > "$HOME/ROMs/README.txt" <<'EOF'
 Put game files (ROMs) that you legally own in the matching folder:
   nes, snes, gb, gbc, gba, megadrive (Genesis), mastersystem, gamegear,
   n64, psx (PlayStation 1), atari2600, arcade, pcengine
+Easiest: the Games tab of the TV remote (http://redcell03:8080/#games) uploads them for you.
 PlayStation BIOS files go in "bios" and must also be copied to
   ~/.var/app/org.libretro.RetroArch/config/retroarch/system/
 Then in RetroArch: Import Content > Scan Directory > choose ~/ROMs
