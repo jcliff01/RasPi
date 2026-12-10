@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0e13">
+<title>TV Remote</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0c0e13; --surface: #161a22; --surface-2: #222835; --line: #2a303c;
+    --text: #f3f5f9; --muted: #9aa3b4; --ok: #3ddc84; --warn: #ffb547; --bad: #ff6b6b; --accent: #6d8cff;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+  .wrap { max-width: 560px; margin: 0 auto; display: grid; gap: 16px; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  h1 small { display: block; color: var(--muted); font-size: 13px; font-weight: 500; }
+  h2 { font-size: 13px; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .pill { font-size: 13px; padding: 6px 12px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+  .pill.ok { color: var(--ok); }
+  .pill.bad { color: var(--bad); }
+  .pill::before { content: "●"; margin-right: 6px; }
+  .banner { background: var(--warn); color: #000; border-radius: 12px; padding: 10px 14px; font-weight: 600; display: none; }
+
+  .apps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .app { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .app .open {
+    width: 100%; min-height: 96px; border: 0; background: none; color: inherit; font: inherit; text-align: left;
+    padding: 14px 14px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 2px;
+    border-left: 5px solid var(--app);
+  }
+  .app .open:active { background: var(--surface-2); }
+  .app .name { font-weight: 650; font-size: 17px; }
+  .app .blurb { color: var(--muted); font-size: 13px; }
+  .app .state { margin-top: auto; padding-top: 6px; font-size: 12px; color: var(--muted); }
+  .app.running .state { color: var(--ok); }
+  .app.missing { opacity: 0.5; }
+  .app .close {
+    position: absolute; top: 8px; right: 8px; border: 0; border-radius: 99px; padding: 6px 10px;
+    font: inherit; font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--text); cursor: pointer;
+    display: none;
+  }
+  .app.running .close { display: block; }
+
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn {
+    min-height: 48px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+    color: var(--text); font: inherit; font-weight: 600; cursor: pointer; padding: 10px 12px;
+  }
+  .btn:active { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #0b1020; }
+  .btn[disabled] { opacity: 0.45; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .vol { display: grid; grid-template-columns: 64px 1fr 64px; gap: 12px; align-items: center; }
+  .vol .btn { font-size: 26px; padding: 0; min-height: 56px; }
+  .meter { height: 12px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+  .meter div { height: 100%; width: 0; background: var(--accent); transition: width 160ms; }
+  .meter.muted div { background: var(--muted); }
+  .volinfo { display: flex; justify-content: space-between; margin-top: 10px; color: var(--muted); font-size: 13px; }
+  .note { margin: 10px 0 0; color: var(--warn); font-size: 14px; }
+  .note:empty { display: none; }
+
+  form { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  input {
+    min-height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    font: inherit; padding: 0 12px; min-width: 0;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+
+  footer { color: var(--muted); font-size: 13px; text-align: center; }
+  #toast {
+    position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px);
+    background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 99px; font-weight: 600;
+    opacity: 0; transition: opacity 180ms, transform 180ms; pointer-events: none; max-width: 90vw; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.error { background: var(--bad); color: #000; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>TV Remote <small id="host">redcell03</small></h1>
+    <span class="pill" id="conn">Connecting</span>
+  </header>
+  <div class="banner" id="dryRun">Test mode: buttons are only logged, nothing opens on the TV.</div>
+
+  <section>
+    <h2>Open on the TV</h2>
+    <div class="apps" id="apps"></div>
+  </section>
+
+  <div class="row">
+    <button class="btn" id="closeAll" type="button">Close everything</button>
+    <button class="btn" id="homeBtn" type="button">Show home screen</button>
+  </div>
+
+  <section class="card">
+    <h2>Volume</h2>
+    <div class="vol">
+      <button class="btn" type="button" data-vol="down" aria-label="Volume down">−</button>
+      <div class="meter" id="meter"><div id="volbar"></div></div>
+      <button class="btn" type="button" data-vol="up" aria-label="Volume up">+</button>
+    </div>
+    <div class="volinfo"><span id="volText">–</span><button class="btn" type="button" data-vol="mute" id="muteBtn" style="min-height:36px;padding:4px 14px">Mute</button></div>
+    <p class="note" id="volNote"></p>
+  </section>
+
+  <section class="card">
+    <h2>Send a link to the TV</h2>
+    <form id="linkForm" autocomplete="off">
+      <input id="link" type="text" inputmode="url" placeholder="YouTube or Spotify link" aria-label="Link to play on the TV">
+      <button class="btn primary" type="submit">Play</button>
+    </form>
+    <p class="hint">In the YouTube or Spotify app, tap Share, then Copy link, and paste it here.</p>
+  </section>
+
+  <footer id="sys"></footer>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+const COLORS = { stremio: "#7c5cf0", youtube: "#e5322d", ytmusic: "#d81f5b", spotify: "#1aa34a", retroarch: "#2f6fd6" };
+const $ = (id) => document.getElementById(id);
+const cards = {};
+let homeOpen = false;
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-TV-Hub": "1" },
+    body: JSON.stringify(body || {}),
+  });
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* not JSON */ }
+  if (!res.ok || !data.ok) throw new Error(data.error || "Something went wrong");
+  return data;
+}
+
+let toastTimer;
+function toast(text, isError) {
+  if (!text) return;
+  const el = $("toast");
+  el.textContent = text;
+  el.classList.toggle("error", !!isError);
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
+}
+
+async function act(path, body) {
+  let ok = false;
+  try {
+    const res = await api(path, body);
+    toast(res.message);
+    ok = true;
+  } catch (err) {
+    toast(err.message, true);
+  }
+  refresh();
+  setTimeout(refresh, 2000);
+  return ok;
+}
+
+function buildApps(apps) {
+  for (const app of apps) {
+    const card = document.createElement("div");
+    card.className = "app";
+    card.style.setProperty("--app", COLORS[app.id] || "#555");
+    card.innerHTML = '<button class="open" type="button"><span class="name"></span><span class="blurb"></span>' +
+      '<span class="state"></span></button><button class="close" type="button">Close</button>';
+    card.querySelector(".name").textContent = app.name;
+    card.querySelector(".blurb").textContent = app.blurb;
+    card.querySelector(".open").addEventListener("click", () => act("/api/launch", { app: app.id }));
+    card.querySelector(".close").addEventListener("click", () => act("/api/close", { app: app.id }));
+    $("apps").appendChild(card);
+    cards[app.id] = card;
+  }
+}
+
+function updateApps(apps) {
+  for (const app of apps) {
+    const card = cards[app.id];
+    if (!card) continue;
+    card.classList.toggle("missing", !app.installed);
+    card.classList.toggle("running", app.installed && app.running);
+    card.querySelector(".state").textContent =
+      !app.installed ? "Not installed yet" : app.running ? "● Open on the TV" : "Tap to open";
+  }
+}
+
+function updateVolume(v) {
+  const off = !v || !v.available;
+  document.querySelectorAll("[data-vol]").forEach((b) => { b.disabled = off; });
+  if (off) {
+    $("volText").textContent = "Not available";
+    $("volbar").style.width = "0";
+    return;
+  }
+  const pct = Math.round(v.level * 100);
+  $("volbar").style.width = Math.min(100, pct) + "%";
+  $("meter").classList.toggle("muted", v.muted);
+  $("volText").textContent = (v.muted ? "Muted" : pct + "%") + " · " + v.device;
+  $("muteBtn").textContent = v.muted ? "Unmute" : "Mute";
+  $("volNote").textContent = v.dummy
+    ? "No TV sound found. Turn the TV on and check the HDMI cable, then try again." : "";
+}
+
+function formatUptime(s) {
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d ? d + "d " + h + "h" : h ? h + "h " + m + "m" : m + "m";
+}
+
+async function refresh() {
+  try {
+    const res = await fetch("/api/status", { cache: "no-store" });
+    if (!res.ok) throw new Error("status " + res.status);
+    const s = await res.json();
+    if (!Object.keys(cards).length) buildApps(s.apps);
+    updateApps(s.apps);
+    updateVolume(s.volume);
+    $("host").textContent = s.host;
+    $("dryRun").style.display = s.dry_run ? "block" : "none";
+    homeOpen = s.home_screen.open;
+    $("homeBtn").textContent = homeOpen ? "Hide home screen" : "Show home screen";
+    $("homeBtn").disabled = !s.home_screen.available;
+    const sys = s.system || {}, bits = [];
+    if (sys.temp_c != null) bits.push("Pi " + Math.round(sys.temp_c) + "°C");
+    if (sys.disk_free_gb != null) bits.push(sys.disk_free_gb + " GB free");
+    if (sys.mem_free_mb != null) bits.push((sys.mem_free_mb / 1024).toFixed(1) + " GB memory free");
+    if (sys.uptime_s != null) bits.push("on for " + formatUptime(sys.uptime_s));
+    $("sys").textContent = bits.join(" · ");
+    $("conn").textContent = "Connected";
+    $("conn").className = "pill ok";
+  } catch (err) {
+    $("conn").textContent = "Can't reach the Pi";
+    $("conn").className = "pill bad";
+  }
+}
+
+$("closeAll").addEventListener("click", () => act("/api/close", { app: "all" }));
+$("homeBtn").addEventListener("click", () => act("/api/home-screen", { action: homeOpen ? "hide" : "show" }));
+document.querySelectorAll("[data-vol]").forEach((b) =>
+  b.addEventListener("click", () => act("/api/volume", { action: b.dataset.vol })));
+$("linkForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const url = $("link").value.trim();
+  act("/api/open-link", { url }).then((ok) => { if (ok) $("link").value = ""; });
+});
+
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>

@@ -147,6 +147,41 @@ Jake installs "KDE Connect" from the Play Store on each Android phone (same Wi-F
 Remote input moves the mouse on the TV. If X11 causes problems, switch back with
 `sudo raspi-config nonint do_wayland W2` (W2 = labwc) and reboot.
 
+## 1.13 TV Hub: home screen and phone remote
+
+A small web app in `webui/` (Python standard library only, nothing to download). It gives:
+
+- **On the TV:** a full-screen home screen with big tiles for each app. Arrow keys, an air-mouse
+  or a game controller (D-pad + A) move around and open apps.
+- **On Jake's phone or PC:** a remote page at `http://<pi-ip>:8080` to open and close apps on the
+  TV, change the volume, and send a YouTube or Spotify link to play on the TV.
+
+It can only start the fixed list of apps in `webui/server.py`; it never runs commands from the
+browser. It answers only devices on the home network (or Tailscale later), and has no password,
+so anyone on the home Wi-Fi can use the remote. Ask Jake first: this opens a page on the home
+network.
+
+```bash
+bash scripts/phase1/60-tv-hub.sh
+```
+**Verify:** ends with `PASS: TV Hub running. Phone/PC: http://...`. Then Jake opens that address
+on his phone and sees the remote (apps not yet installed show "Not installed yet").
+
+The home screen on the TV needs Chromium or Brave, so do this after 1.5. Then, with Jake's OK
+(it changes what appears at login):
+```bash
+bash scripts/phase1/60-tv-hub.sh --kiosk     # open the home screen at every login
+```
+**Verify** (Jake, on the TV): menu > Sound & Video > TV Home shows the tiles; a tile opens its
+app; "Go to desktop" closes the home screen.
+
+Handy: re-run `60-tv-hub.sh` after `git pull` to load new hub code. `--no-kiosk` stops it opening
+at login; `--remove` uninstalls it. Logs: `journalctl --user -u tv-hub -n 50`. To try changes
+without touching the TV: `TVHUB_DRYRUN=1 TVHUB_BIND=127.0.0.1 TVHUB_PORT=18080 python3 webui/server.py`.
+
+Known limits (untested on the TV so far): YouTube and YouTube Music share one Brave, so closing
+one closes both. If the TV volume says "Dummy Output", the TV is off or HDMI audio isn't detected.
+
 ## Phase 1 done when
 
 All 1.x boxes in `PROGRESS.md` are ticked (1.12 may be marked "skipped by Jake").

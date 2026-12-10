@@ -45,6 +45,23 @@ own.
 On a Pi 5, everything up to PlayStation 1 runs perfectly; most N64 and Dreamcast is playable;
 PS2 and GameCube are mostly too slow.
 
+## TV Hub: home screen and phone remote
+
+**On the TV:** menu > Sound & Video > **TV Home** (or it opens by itself at login, if you chose
+that). Move with the arrow keys, an air-mouse, or a controller's D-pad; press Enter or A to open
+an app. **Go to desktop** closes the home screen.
+
+**On your phone or PC:** open the address shown at the bottom of the TV home screen, e.g.
+`http://192.168.1.x:8080` (on the PC, `http://redcell03:8080` also works). On Android, use
+Chrome's menu > **Add to Home screen** to get a TV Remote icon. From there you can:
+
+- tap an app to open it on the TV, or **Close** to close it
+- **Close everything** to get back to the home screen
+- change the volume
+- paste a YouTube or Spotify link and tap **Play** to watch or listen on the TV
+
+Anyone on your home Wi-Fi can open the remote page.
+
 ## Other options
 
 - **Phone as a remote:** KDE Connect (ask Claude, it's phase 1.12), Raspberry Pi Connect in your

@@ -67,6 +67,8 @@ sudo apt-get -y install ufw
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 sudo ufw allow from <HOME_SUBNET> to any port 22 proto tcp
+# Only if the TV Hub (1.13) is installed:
+sudo ufw allow from <HOME_SUBNET> to any port 8080 proto tcp
 # Only if KDE Connect is used:
 sudo ufw allow from <HOME_SUBNET> to any port 1714:1764 proto tcp
 sudo ufw allow from <HOME_SUBNET> to any port 1714:1764 proto udp

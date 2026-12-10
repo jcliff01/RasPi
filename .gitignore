@@ -14,3 +14,6 @@ ROMs/
 *.7z
 *.iso
 *.chd
+
+# Python bytecode
+__pycache__/

@@ -19,6 +19,7 @@ Add notes to the log at the bottom. Never write secrets here.
 - [ ] 1.10 Controller paired, a test game runs in RetroArch
 - [ ] 1.11 TV comfort: desktop auto-login on, apps pinned to taskbar
 - [ ] 1.12 (Optional, Jake decides) Phone remote via KDE Connect (needs X11 switch)
+- [ ] 1.13 TV Hub running (`60-tv-hub.sh`), remote works on Jake's phone, home screen on the TV
 
 ## Phase 2: Security baseline (start only after phase 1 and Jake's OK)
 - [ ] 2.1 Automatic security updates

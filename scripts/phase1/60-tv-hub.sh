@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# 1.13 TV Hub: a home screen for the TV and a remote for phones/PCs at http://<pi>:8080
+# Installs a user service (no sudo needed). Safe to re-run; re-run after `git pull` to load new code.
+#   bash scripts/phase1/60-tv-hub.sh             install or update the service and the "TV Home" menu item
+#   bash scripts/phase1/60-tv-hub.sh --kiosk     also show the home screen on the TV at every login
+#   bash scripts/phase1/60-tv-hub.sh --no-kiosk  stop showing it at login
+#   bash scripts/phase1/60-tv-hub.sh --remove    stop and remove the service, menu item and login item
+source "$(dirname "$0")/../lib.sh"
+
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+PORT=8080
+UNIT="$HOME/.config/systemd/user/tv-hub.service"
+AUTOSTART="$HOME/.config/autostart/tv-hub-kiosk.desktop"
+MENU="$HOME/.local/share/applications/tv-home.desktop"
+MODE="${1:-}"
+case "$MODE" in ""|--kiosk|--no-kiosk|--remove) ;; *) die "Unknown option '$MODE'. Use --kiosk, --no-kiosk or --remove." ;; esac
+
+if [ "$MODE" = "--remove" ]; then
+  step "Remove TV Hub"
+  systemctl --user disable --now tv-hub.service 2>/dev/null || true
+  rm -f "$UNIT" "$AUTOSTART" "$MENU"
+  systemctl --user daemon-reload
+  ok "TV Hub removed (the code stays in $REPO/webui)"
+  exit 0
+fi
+
+step "Pre-checks"
+command -v python3 >/dev/null || die "python3 missing"
+python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$REPO/webui/server.py" \
+  || die "webui/server.py has a syntax error"
+if ss -ltnH "sport = :$PORT" | grep -q . && ! systemctl --user is-active --quiet tv-hub.service; then
+  die "Something else is already using port $PORT: $(ss -ltnpH "sport = :$PORT" | head -1)"
+fi
+
+step "Service (starts with the desktop login)"
+mkdir -p "$(dirname "$UNIT")"
+cat > "$UNIT" <<EOF
+[Unit]
+Description=TV Hub: TV home screen and phone remote (port $PORT)
+Documentation=file://$REPO/docs/phase-1-media-station.md
+
+[Service]
+ExecStart=/usr/bin/python3 -I $REPO/webui/server.py
+Environment=TVHUB_PORT=$PORT
+Restart=on-failure
+RestartSec=3
+# Restarting the hub must not close apps it opened on the TV.
+KillMode=process
+
+[Install]
+WantedBy=default.target
+EOF
+systemctl --user daemon-reload
+systemctl --user enable tv-hub.service >/dev/null 2>&1
+systemctl --user restart tv-hub.service
+
+step "Menu item: TV Home"
+mkdir -p "$(dirname "$MENU")"
+cat > "$MENU" <<EOF
+[Desktop Entry]
+Type=Application
+Name=TV Home
+Comment=Full-screen home screen for the TV (TV Hub)
+Exec=bash "$REPO/webui/tv-kiosk.sh"
+Icon=video-display
+Categories=AudioVideo;Video;
+EOF
+update-desktop-database "$(dirname "$MENU")" >/dev/null 2>&1 || true
+
+step "Home screen at login"
+case "$MODE" in
+  --kiosk)
+    mkdir -p "$(dirname "$AUTOSTART")"
+    cat > "$AUTOSTART" <<EOF
+[Desktop Entry]
+Type=Application
+Name=TV Home (at login)
+Exec=bash "$REPO/webui/tv-kiosk.sh"
+X-GNOME-Autostart-enabled=true
+EOF
+    echo "The home screen will open on the TV at every login." ;;
+  --no-kiosk)
+    rm -f "$AUTOSTART"
+    echo "The home screen will no longer open at login." ;;
+  *)
+    [ -f "$AUTOSTART" ] && echo "Opens at login: yes" || echo "Opens at login: no (turn on with --kiosk)" ;;
+esac
+
+step "Verify"
+for _ in $(seq 1 10); do
+  curl -fsS --max-time 2 -o /dev/null "http://127.0.0.1:$PORT/api/status" && break
+  sleep 1
+done
+systemctl --user is-active --quiet tv-hub.service || die "Service not running: journalctl --user -u tv-hub -n 30"
+curl -fsS --max-time 5 "http://127.0.0.1:$PORT/api/status" \
+  | python3 -I -c 'import json, sys; s = json.load(sys.stdin); assert s["apps"]' \
+  || die "Service is running but not answering: journalctl --user -u tv-hub -n 30"
+if ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null && ! command -v brave-browser >/dev/null; then
+  warn "No browser for the TV home screen yet (1.2 / 1.5 install Brave and Chromium). The phone remote works now."
+fi
+if command -v ufw >/dev/null && sudo -n ufw status 2>/dev/null | grep -q "Status: active"; then
+  warn "Firewall is on: allow the hub from the home network (see docs/phase-2-security-baseline.md, 2.4)."
+fi
+IP="$(hostname -I | awk '{print $1}')"
+ok "TV Hub running. Phone/PC: http://$IP:$PORT  (or http://$(hostname):$PORT)  TV: menu > Sound & Video > TV Home"

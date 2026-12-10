@@ -41,6 +41,7 @@ command -v brave-browser >/dev/null && echo "  Brave: yes" || echo "  Brave: no"
 flatpak info com.stremio.Stremio >/dev/null 2>&1 && echo "  Stremio: yes" || echo "  Stremio: no"
 flatpak info org.libretro.RetroArch >/dev/null 2>&1 && echo "  RetroArch: yes" || echo "  RetroArch: no"
 command -v kdeconnect-cli >/dev/null && echo "  KDE Connect: yes" || echo "  KDE Connect: no"
+systemctl --user is-active --quiet tv-hub.service 2>/dev/null && echo "  TV Hub: running" || echo "  TV Hub: not running"
 
 echo
 if [ "$FAILS" -eq 0 ]; then ok "Phase 0 check passed"; exit 0; else echo -e "${RED}$FAILS problem(s). Fix before continuing.${NC}"; exit 1; fi

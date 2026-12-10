@@ -5,7 +5,8 @@ the Pi itself, reads these files, and builds the Pi step by step, checking each 
 you before anything risky.
 
 **Phase 1 (now):** a TV media station with Stremio, YouTube and YouTube Music in Brave (ads
-blocked), Spotify, RetroArch retro games, and optionally your phone as a remote.
+blocked), Spotify, RetroArch retro games, a TV home screen with a phone remote (TV Hub, in
+`webui/`), and optionally KDE Connect.
 
 **Later:** a family home server (private VPN, encrypted backups, camera, email on your own
 domain). Those phases are written as plans with decisions for you to make; nothing runs until you
@@ -52,6 +53,7 @@ Claude works over SSH and can't see or touch the TV, so a few things are yours:
 | `docs/later-phases.md` | Home server plan and your open decisions |
 | `docs/using-the-tv.md` | How to use the apps, add games and pair controllers |
 | `scripts/` | The install scripts Claude runs |
+| `webui/` | TV Hub: the TV home screen and phone remote (step 1.13) |
 
 These scripts are new and haven't been run on real hardware yet, so expect Claude to fix a
 thing or two along the way. That's normal; it records any fixes in `PROGRESS.md`.
