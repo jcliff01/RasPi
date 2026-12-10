@@ -76,6 +76,29 @@
   input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 
+  .diag-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .diag-head h2 { margin: 0; }
+  .diag-head .btn { min-height: 36px; padding: 4px 14px; }
+  #diag { display: none; margin-top: 14px; }
+  #diag.open { display: grid; gap: 14px; }
+  .verdict { border-radius: 12px; padding: 10px 12px; font-weight: 600; background: var(--surface-2); }
+  .verdict.ok { color: var(--ok); }
+  .verdict.warn { color: var(--warn); }
+  .gauge .top { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; }
+  .gauge .top span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .gauge .meter div { background: var(--ok); }
+  .gauge.mid .meter div { background: var(--warn); }
+  .gauge.high .meter div { background: var(--bad); }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .fact { background: var(--surface-2); border-radius: 12px; padding: 8px 10px; }
+  .fact b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .fact span { color: var(--muted); font-size: 12px; }
+  .list h3 { font-size: 13px; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+  .list ul { list-style: none; margin: 0; padding: 0; }
+  .list li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .list li span:last-child { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .list li.empty { color: var(--muted); }
+
   footer { color: var(--muted); font-size: 13px; text-align: center; }
   #toast {
     position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(10px);
@@ -122,6 +145,28 @@
       <button class="btn primary" type="submit">Play</button>
     </form>
     <p class="hint">In the YouTube or Spotify app, tap Share, then Copy link, and paste it here.</p>
+  </section>
+
+  <section class="card">
+    <div class="diag-head">
+      <h2>Pi health</h2>
+      <button class="btn" id="diagBtn" type="button" aria-expanded="false" aria-controls="diag">Show</button>
+    </div>
+    <div id="diag">
+      <div class="verdict" id="verdict">Checking…</div>
+      <div class="gauge" id="gCpu"><div class="top"><span>CPU</span><span></span></div><div class="meter"><div></div></div></div>
+      <div class="gauge" id="gMem"><div class="top"><span>Memory</span><span></span></div><div class="meter"><div></div></div></div>
+      <div class="gauge" id="gSwap"><div class="top"><span>Swap (overflow memory)</span><span></span></div><div class="meter"><div></div></div></div>
+      <div id="disks" style="display:grid;gap:14px"></div>
+      <div class="facts">
+        <div class="fact"><b id="fTemp">–</b><span>Temperature</span></div>
+        <div class="fact"><b id="fLoad">–</b><span>Load (1 min)</span></div>
+        <div class="fact"><b id="fUp">–</b><span>On for</span></div>
+      </div>
+      <div class="list"><h3>Busiest programs</h3><ul id="topList"></ul></div>
+      <div class="list"><h3>Signed in to the Pi</h3><ul id="userList"></ul></div>
+      <div class="list"><h3>Using this remote (last 10 min)</h3><ul id="devList"></ul></div>
+    </div>
   </section>
 
   <footer id="sys"></footer>
@@ -258,9 +303,99 @@ $("linkForm").addEventListener("submit", (e) => {
   act("/api/open-link", { url }).then((ok) => { if (ok) $("link").value = ""; });
 });
 
+// ---------- Pi health ----------
+let diagOpen = localStorage.getItem("diagOpen") === "1";
+
+function setGauge(id, pct, text) {
+  const g = $(id);
+  g.querySelector(".top span:last-child").textContent = text;
+  g.querySelector(".meter div").style.width = Math.min(100, pct) + "%";
+  g.classList.toggle("mid", pct >= 70 && pct < 90);
+  g.classList.toggle("high", pct >= 90);
+}
+
+function fillList(id, rows, emptyText) {
+  const ul = $(id);
+  ul.replaceChildren();
+  if (!rows.length) rows = [[emptyText, ""]];
+  for (const [left, right] of rows) {
+    const li = document.createElement("li");
+    if (!right && left === emptyText) li.className = "empty";
+    const a = document.createElement("span"), b = document.createElement("span");
+    a.textContent = left; b.textContent = right;
+    li.append(a, b);
+    ul.appendChild(li);
+  }
+}
+
+function ago(s) { return s < 60 ? "just now" : Math.round(s / 60) + " min ago"; }
+function gb(mb) { return (mb / 1024).toFixed(1) + " GB"; }
+
+async function refreshDiag() {
+  if (!diagOpen) return;
+  let d;
+  try {
+    const res = await fetch("/api/diagnostics", { cache: "no-store" });
+    if (!res.ok) throw new Error();
+    d = await res.json();
+  } catch (e) {
+    $("verdict").textContent = "Can't read the Pi's health right now";
+    $("verdict").className = "verdict warn";
+    return;
+  }
+  const c = d.cpu, m = d.memory, h = d.health || {};
+  setGauge("gCpu", c.percent, Math.round(c.percent) + "%" + (c.mhz ? " · " + (c.mhz / 1000).toFixed(1) + " GHz" : ""));
+  setGauge("gMem", m.percent, gb(m.used_mb) + " of " + gb(m.total_mb));
+  $("gSwap").style.display = m.swap_used_mb > 50 ? "" : "none";
+  setGauge("gSwap", m.swap_percent, gb(m.swap_used_mb) + " of " + gb(m.swap_total_mb));
+
+  const disks = $("disks");
+  disks.replaceChildren();
+  for (const k of d.disks) {
+    const g = $("gCpu").cloneNode(true);
+    g.id = "";
+    g.querySelector(".top span").textContent = k.label;
+    disks.appendChild(g);
+    g.id = "disk-" + disks.children.length;
+    setGauge(g.id, k.percent, k.free_gb + " GB free of " + k.total_gb + " GB");
+  }
+
+  $("fTemp").textContent = h.temp_c != null ? Math.round(h.temp_c) + "°C" : "–";
+  $("fLoad").textContent = c.load ? c.load[0].toFixed(2) : "–";
+  $("fUp").textContent = h.uptime_s != null ? formatUptime(h.uptime_s) : "–";
+
+  const problems = [];
+  const t = h.throttle || {};
+  if (t.now && t.now.length) problems.push("Now: " + t.now.join(", "));
+  else if (t.since_boot && t.since_boot.length) problems.push("Earlier today: " + t.since_boot.join(", "));
+  if (h.temp_c >= 75) problems.push("The Pi is hot (" + Math.round(h.temp_c) + "°C)");
+  if (m.percent >= 90) problems.push("Memory almost full: close an app");
+  for (const k of d.disks) if (k.mount === "/" && k.free_gb < 3) problems.push("SD card almost full");
+  if (c.percent >= 90) problems.push("CPU very busy");
+  $("verdict").textContent = problems.length ? "⚠ " + problems.join(" · ") : "✓ All good";
+  $("verdict").className = "verdict " + (problems.length ? "warn" : "ok");
+
+  fillList("topList", c.top_cpu.slice(0, 5).map((g) =>
+    [g.name + (g.count > 1 ? " ×" + g.count : ""), g.cpu + "% · " + g.mem_mb + " MB"]), "Nothing busy");
+  fillList("userList", d.users.map((u) =>
+    [u.user + " · " + u.how, (u.since || "").replace(/^\w+ /, "").replace(/:\d\d [A-Z]+$/, "")]), "Nobody signed in");
+  fillList("devList", d.devices.map((v) => [v.device + " · " + v.ip, ago(v.seconds_ago)]), "Nobody");
+}
+
+function setDiag(open) {
+  diagOpen = open;
+  localStorage.setItem("diagOpen", open ? "1" : "0");
+  $("diag").classList.toggle("open", open);
+  $("diagBtn").textContent = open ? "Hide" : "Show";
+  $("diagBtn").setAttribute("aria-expanded", String(open));
+  refreshDiag();
+}
+$("diagBtn").addEventListener("click", () => setDiag(!diagOpen));
+setDiag(diagOpen);
+
 refresh();
-setInterval(() => { if (!document.hidden) refresh(); }, 4000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+setInterval(() => { if (!document.hidden) { refresh(); refreshDiag(); } }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); refreshDiag(); } });
 </script>
 </body>
 </html>

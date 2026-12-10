@@ -59,8 +59,13 @@ Chrome's menu > **Add to Home screen** to get a TV Remote icon. From there you c
 - **Close everything** to get back to the home screen
 - change the volume
 - paste a YouTube or Spotify link and tap **Play** to watch or listen on the TV
+- tap **Show** next to **Pi health** to see CPU, memory, disk space, temperature, the busiest
+  programs, who is signed in to the Pi (TV desktop, PuTTY/SSH) and which phones or PCs used the
+  remote in the last 10 minutes. A yellow line means something needs a look (too hot, weak power
+  supply, memory or SD card almost full).
 
-Anyone on your home Wi-Fi can open the remote page.
+Anyone on your home Wi-Fi can open the remote page, including Pi health (it only shows
+information; nothing there can change the Pi).
 
 ## Other options
 
