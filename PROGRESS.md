@@ -10,7 +10,7 @@ Add notes to the log at the bottom. Never write secrets here.
 - [x] 1.1 System updated, base tools installed (`10-system-update.sh`)
 - [x] 1.2 Brave installed (`20-brave.sh`)
 - [x] 1.3 Flathub + Stremio installed (`30-stremio.sh`)
-- [ ] 1.4 RetroArch installed, ROM folders created (`40-retroarch.sh`)
+- [x] 1.4 RetroArch installed, ROM folders created (`40-retroarch.sh`)
 - [ ] 1.5 Menu shortcuts: YouTube, YouTube Music, Spotify (`50-shortcuts.sh`)
 - [ ] 1.6 `verify.sh` passes, Jake approved reboot, Pi rebooted
 - [ ] 1.7 Jake checked on the TV: Stremio signed in, addons visible, 1080p stream plays smoothly
@@ -42,3 +42,4 @@ Add notes to the log at the bottom. Never write secrets here.
 - 2026-12-10: Added `scripts/backup-local.sh`: stopgap backup of /etc, boot config, home folder and package lists to `~/backups` on the SD card (newest 5 kept, owner-only). First backup 14 MB. Doesn't survive SD card failure; move to a USB drive (phase 4) when it arrives.
 - 2026-12-10: 1.2 done: Brave Browser 159.1.101.63 from Brave's apt repo.
 - 2026-12-10: 1.3 done: Stremio 1.3.1 from Flathub (first try failed: sudo timeout expired; Jake ran sudo -v). 18 GB free after.
+- 2026-12-10: 1.4 done: RetroArch 1.22.2 from Flathub, can read ~/ROMs and /media; ROM folders created. 16 GB free after.
