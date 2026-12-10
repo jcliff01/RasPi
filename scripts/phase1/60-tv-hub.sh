@@ -88,7 +88,7 @@ esac
 
 step "Verify"
 for _ in $(seq 1 10); do
-  curl -fsS --max-time 2 -o /dev/null "http://127.0.0.1:$PORT/api/status" && break
+  curl -fsS --max-time 2 -o /dev/null "http://127.0.0.1:$PORT/api/status" 2>/dev/null && break
   sleep 1
 done
 systemctl --user is-active --quiet tv-hub.service || die "Service not running: journalctl --user -u tv-hub -n 30"

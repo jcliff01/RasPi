@@ -36,3 +36,4 @@ Add notes to the log at the bottom. Never write secrets here.
 
 ## Log
 <!-- Format: YYYY-MM-DD: what happened, versions, errors and fixes. -->
+- 2026-12-10: TV Hub (1.13) installed and running on port 8080, phone remote reachable on the home network. Not ticked yet: needs Jake to check it on his phone, and the TV home screen needs Brave/Chromium (1.2, 1.5).
