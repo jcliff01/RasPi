@@ -83,6 +83,11 @@ The volume bar is at the bottom of every tab.
 Only phones that entered the PIN can use the remote. If a visitor learned it, or a phone is lost,
 ask Claude to "make a new TV remote PIN": every phone then has to enter the new one.
 
+**PIN off for testing:** the **Phone PIN** switch on the Apps tab turns the PIN off, so any phone
+or PC on the home Wi-Fi can use the remote without pairing. A yellow line at the top says so, and
+it turns itself back on after 24 hours. From PuTTY: `bash ~/RasPi/scripts/phase1/60-tv-hub.sh --pin-off`
+or `--pin-on`. Devices outside the home network can never use the remote, PIN or not.
+
 ## Other options
 
 - **Other remotes:** a cheap 2.4 GHz air-mouse remote, Raspberry Pi Connect in your phone's

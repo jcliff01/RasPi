@@ -35,6 +35,13 @@
   .pill::before { content: "●"; margin-right: 6px; }
   .banner { background: var(--warn); color: #000; border-radius: 12px; padding: 10px 14px; font-weight: 600; display: none; }
   .hidden { display: none !important; }
+  .switch { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .switch input { appearance: none; -webkit-appearance: none; width: 56px; height: 32px; min-height: 0; padding: 0;
+                  border-radius: 99px; background: var(--surface-2); position: relative; flex: none; cursor: pointer; }
+  .switch input::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px;
+                         border-radius: 50%; background: var(--muted); transition: left 150ms; }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { left: 28px; background: #fff; }
 
   /* tabs */
   .tabs { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border: 1px solid var(--line);
@@ -191,6 +198,7 @@
     <h1>TV Remote <small id="host">redcell03</small></h1>
     <span class="pill" id="conn">Connecting</span>
   </header>
+  <div class="banner" id="pinOffBanner">PIN is off: any device on the home network can use this remote.</div>
   <div class="banner" id="dryRun">Test mode: buttons are only logged, nothing happens on the TV.</div>
 
   <nav class="tabs" role="tablist">
@@ -214,6 +222,12 @@
         <button class="btn primary" type="submit">Play</button>
       </form>
       <p class="hint">In the YouTube or Spotify app, tap Share, then Copy link, and paste it here.</p>
+    </section>
+    <section class="card">
+      <h2>Phone PIN</h2>
+      <label class="switch"><span>Ask new phones for the PIN</span>
+        <input type="checkbox" id="pinSwitch" role="switch" checked aria-label="Ask new phones for the PIN"></label>
+      <p class="hint" id="pinHint">On: only phones that entered the PIN can use the remote.</p>
     </section>
     <section class="card">
       <h2>Pi power</h2>
@@ -628,6 +642,7 @@ async function refresh() {
     updateInput(s.input);
     $("host").textContent = s.host;
     $("dryRun").style.display = s.dry_run ? "block" : "none";
+    showPinMode(s.pin_off_until || 0);
     homeOpen = s.home_screen.open;
     $("homeBtn").textContent = homeOpen ? "Hide home screen" : "Show home screen";
     $("homeBtn").disabled = !s.home_screen.available;
@@ -735,6 +750,24 @@ function setDiag(open) {
 }
 $("diagBtn").addEventListener("click", () => setDiag(!diagOpen));
 setDiag(diagOpen);
+
+// ---------- PIN on/off switch (for testing) ----------
+function showPinMode(until) {
+  $("pinOffBanner").style.display = until ? "block" : "none";
+  if (document.activeElement !== $("pinSwitch")) $("pinSwitch").checked = !until;
+  $("pinHint").textContent = until
+    ? "Off: any device on the home network can use the remote. It turns back on by itself at " +
+      new Date(until * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) + "."
+    : "On: only phones that entered the PIN can use the remote.";
+}
+$("pinSwitch").addEventListener("change", async (e) => {
+  const off = !e.target.checked;
+  if (off && !confirm("Turn the PIN off for 24 hours? Any phone or PC on the home Wi-Fi could use the remote, games and power buttons.")) {
+    e.target.checked = true;
+    return;
+  }
+  await act("/api/pin-mode", { off });
+});
 
 // ---------- games (ROMs) ----------
 let roms = null;        // last answer from /api/roms

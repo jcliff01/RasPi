@@ -7,6 +7,8 @@
 #   bash scripts/phase1/60-tv-hub.sh --remove    stop and remove the service, menu item and login item
 #   bash scripts/phase1/60-tv-hub.sh --pin       show the PIN phones use to pair (also on the TV home screen)
 #   bash scripts/phase1/60-tv-hub.sh --new-pin   make a new PIN and unpair every phone
+#   bash scripts/phase1/60-tv-hub.sh --pin-off   testing: no PIN needed on the home network (back on after 24 h)
+#   bash scripts/phase1/60-tv-hub.sh --pin-on    need the PIN again now
 source "$(dirname "$0")/../lib.sh"
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -16,9 +18,21 @@ AUTOSTART="$HOME/.config/autostart/tv-hub-kiosk.desktop"
 MENU="$HOME/.local/share/applications/tv-home.desktop"
 PIN_FILE="$HOME/.config/tv-hub/pin"
 DEVICES="$HOME/.config/tv-hub/devices.json"
+PIN_OFF="$HOME/.config/tv-hub/pin-off"
 MODE="${1:-}"
-case "$MODE" in ""|--kiosk|--no-kiosk|--remove|--pin|--new-pin) ;;
-  *) die "Unknown option '$MODE'. Use --kiosk, --no-kiosk, --remove, --pin or --new-pin." ;; esac
+case "$MODE" in ""|--kiosk|--no-kiosk|--remove|--pin|--new-pin|--pin-off|--pin-on) ;;
+  *) die "Unknown option '$MODE'. Use --kiosk, --no-kiosk, --remove, --pin, --new-pin, --pin-off or --pin-on." ;; esac
+if [ "$MODE" = "--pin-off" ]; then
+  mkdir -p "$(dirname "$PIN_OFF")"
+  ( umask 077; echo $(( $(date +%s) + 24 * 3600 )) > "$PIN_OFF" )
+  warn "PIN is OFF: any device on the home network can use the remote until $(date -d @"$(cat "$PIN_OFF")" '+%a %H:%M'). Turn back on: bash $0 --pin-on"
+  exit 0
+fi
+if [ "$MODE" = "--pin-on" ]; then
+  rm -f "$PIN_OFF"
+  ok "PIN is on: only paired phones can use the remote."
+  exit 0
+fi
 
 if [ "$MODE" = "--pin" ]; then
   [ -s "$PIN_FILE" ] || die "No PIN yet: install the hub first (bash $0)"

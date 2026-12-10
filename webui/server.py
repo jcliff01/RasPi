@@ -20,7 +20,8 @@ Safety:
     a web page on your phone quietly pressing buttons here).
   - Each phone pairs once with a 6-digit PIN (kept in ~/.config/tv-hub/pin, never in the
     repo). Typing on the TV is as powerful as a keyboard, so unpaired devices can do nothing.
-    Five wrong PINs lock pairing for 10 minutes. The TV's own home screen (localhost) needs
+    For testing, the PIN can be switched off (remote: Apps tab; or `60-tv-hub.sh --pin-off`);
+    it switches itself back on after 24 hours. Five wrong PINs lock pairing for 10 minutes. The TV's own home screen (localhost) needs
     no PIN. `60-tv-hub.sh --pin` shows the PIN; `--new-pin` changes it and unpairs all phones.
 
 Settings (environment): TVHUB_PORT (8080), TVHUB_BIND (0.0.0.0),
@@ -56,6 +57,8 @@ CONFIG = Path(os.environ.get("TVHUB_CONFIG") or Path.home() / ".config" / "tv-hu
 HUB_PROFILE = CONFIG / "browser"
 PIN_FILE = CONFIG / "pin"
 DEVICES_FILE = CONFIG / "devices.json"
+PIN_OFF_FILE = CONFIG / "pin-off"   # holds the time the PIN switches itself back on
+PIN_OFF_HOURS = 24
 COOKIE = "tvhub"
 COOKIE_AGE = 10 * 365 * 86400
 MAX_DEVICES = 30
@@ -510,6 +513,7 @@ def status(local: bool = False) -> dict:
         "volume": volume_state(),
         "input": input_state(),
         "system": system_state(),
+        "pin_off_until": pin_off_until(),
         # Only the TV itself is shown the PIN (on its home screen), never a phone.
         **({"pin": current_pin()} if local else {}),
     }
@@ -965,6 +969,33 @@ def load_devices() -> dict:
         return {}
 
 
+def pin_off_until() -> int:
+    """0 when the PIN is needed (normal). While it's switched off: when it comes back on."""
+    try:
+        until = int(PIN_OFF_FILE.read_text().strip())
+    except (OSError, ValueError):
+        return 0
+    if until > time.time():
+        return until
+    PIN_OFF_FILE.unlink(missing_ok=True)
+    log("pairing: PIN is needed again (the 24-hour switch-off ended)")
+    return 0
+
+
+def action_pin_mode(data: dict) -> str:
+    if data.get("off"):
+        until = int(time.time()) + PIN_OFF_HOURS * 3600
+        write_private(PIN_OFF_FILE, f"{until}\n")
+        log(f"pairing: PIN switched OFF for {PIN_OFF_HOURS} h")
+        return f"PIN off: any device on the home network can use the remote for {PIN_OFF_HOURS} hours"
+    PIN_OFF_FILE.unlink(missing_ok=True)
+    log("pairing: PIN switched back ON")
+    return "PIN on: only paired phones can use the remote"
+
+
+ACTIONS["/api/pin-mode"] = action_pin_mode
+
+
 def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -1074,7 +1105,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def paired(self) -> bool:
         """The TV itself, or a phone that entered the PIN once (it keeps a cookie)."""
-        if is_loopback(self.client_address[0]):
+        if is_loopback(self.client_address[0]) or pin_off_until():
             return True
         try:
             jar = SimpleCookie(self.headers.get("Cookie", ""))
