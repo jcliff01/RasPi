@@ -7,7 +7,7 @@ Add notes to the log at the bottom. Never write secrets here.
 - [ ] `scripts/phase0-check.sh` passes (Pi 5, arm64, desktop, sudo, internet, free space)
 
 ## Phase 1: Media station
-- [ ] 1.1 System updated, base tools installed (`10-system-update.sh`)
+- [x] 1.1 System updated, base tools installed (`10-system-update.sh`)
 - [ ] 1.2 Brave installed (`20-brave.sh`)
 - [ ] 1.3 Flathub + Stremio installed (`30-stremio.sh`)
 - [ ] 1.4 RetroArch installed, ROM folders created (`40-retroarch.sh`)
@@ -33,7 +33,10 @@ Add notes to the log at the bottom. Never write secrets here.
 
 ## Decisions from Jake
 <!-- Format: YYYY-MM-DD: decision. No secrets, no account names. -->
+- 2026-12-10: Use a local backup on the SD card for now; a USB backup drive is coming soon.
 
 ## Log
 <!-- Format: YYYY-MM-DD: what happened, versions, errors and fixes. -->
 - 2026-12-10: TV Hub (1.13) installed and running on port 8080, phone remote reachable on the home network. Not ticked yet: needs Jake to check it on his phone, and the TV home screen needs Brave/Chromium (1.2, 1.5).
+- 2026-12-10: 1.1 done: 28 packages upgraded, base tools (curl, git, flatpak, bluez) present, no reboot needed.
+- 2026-12-10: Added `scripts/backup-local.sh`: stopgap backup of /etc, boot config, home folder and package lists to `~/backups` on the SD card (newest 5 kept, owner-only). First backup 14 MB. Doesn't survive SD card failure; move to a USB drive (phase 4) when it arrives.
