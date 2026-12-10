@@ -44,4 +44,6 @@ need_free_gb() {
 }
 
 export DEBIAN_FRONTEND=noninteractive
-apt_install() { sudo -E apt-get -y install "$@"; }
+# Keep existing config files instead of stopping to ask (nobody is there to answer in the background).
+APT_OPTS=(-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
+apt_install() { sudo -E apt-get -y "${APT_OPTS[@]}" install "$@"; }

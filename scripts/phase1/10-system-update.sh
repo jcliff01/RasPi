@@ -7,7 +7,7 @@ need_sudo; need_internet; need_free_gb 6
 
 step "apt update + full-upgrade (long)"
 sudo apt-get update
-sudo -E apt-get -y full-upgrade
+sudo -E apt-get -y "${APT_OPTS[@]}" full-upgrade
 
 step "Base tools"
 apt_install curl ca-certificates git flatpak bluez

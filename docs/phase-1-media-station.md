@@ -15,7 +15,8 @@ ads blocked, Spotify, and retro games in RetroArch with a controller.
   the fix in `PROGRESS.md`.
 
 Run all scripts from the repo root. Long ones go in the background (see CLAUDE.md, "Long jobs").
-Logs: `~/raspi-logs/build.log` plus the `.out` file you redirect to.
+Logs: `~/raspi-logs/build.log` plus the `.out` file you redirect to. Create the folder first
+(safe to repeat): `mkdir -p ~/raspi-logs`.
 
 ---
 
@@ -144,7 +145,7 @@ Then, with his OK, switch to X11 (`sudo raspi-config nonint do_wayland W1`) and 
 Jake installs "KDE Connect" from the Play Store on each Android phone (same Wi-Fi) and pairs.
 **Verify:** `kdeconnect-cli -l` lists his phone as paired and reachable, and the phone's
 Remote input moves the mouse on the TV. If X11 causes problems, switch back with
-`sudo raspi-config nonint do_wayland W3` (labwc) and reboot.
+`sudo raspi-config nonint do_wayland W2` (W2 = labwc) and reboot.
 
 ## Phase 1 done when
 

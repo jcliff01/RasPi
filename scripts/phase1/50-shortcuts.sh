@@ -22,7 +22,7 @@ EOF
 cat > "$APPS/youtube-brave.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=YouTube (TV mode)
+Name=YouTube
 Comment=YouTube full screen in Brave (ads blocked)
 Exec=brave-browser --start-fullscreen https://www.youtube.com
 Icon=brave-browser

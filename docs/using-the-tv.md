@@ -4,7 +4,7 @@
 
 Click the Raspberry menu at the top left of the screen:
 
-- **Sound & Video:** Stremio, YouTube Music, YouTube (TV mode), Spotify (web)
+- **Sound & Video:** Stremio, YouTube Music, YouTube, Spotify (web)
 - **Games:** RetroArch
 - **Internet:** Brave
 

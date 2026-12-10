@@ -85,7 +85,7 @@ the Pi's public IP into any file here. Docs use placeholders like `<WIFI_PASSWOR
   terminal session, or give him the command to run himself.
 - **Long jobs:** apt upgrades and Flatpak downloads can take 10 to 30 minutes, longer than a
   single tool call allows. Run long scripts in the background and poll the log, e.g.
-  `nohup bash scripts/phase1/30-stremio.sh > ~/raspi-logs/30-stremio.out 2>&1 &`
+  `mkdir -p ~/raspi-logs && nohup bash scripts/phase1/30-stremio.sh > ~/raspi-logs/30-stremio.out 2>&1 &`
   then `tail -n 20 ~/raspi-logs/30-stremio.out` every minute or two. Every script also appends
   to `~/raspi-logs/build.log`.
 - **apt lock:** if apt says another process holds the lock, the desktop's auto-updater is
