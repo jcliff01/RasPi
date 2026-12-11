@@ -72,7 +72,8 @@ five tabs:
   "Play relaxing piano music on YouTube", "Turn the volume down", "Open Stremio", "What's the
   weather tomorrow?". Simple ones like "pause", "louder", "next" or "open YouTube" happen
   instantly; anything else takes Claude a few seconds. **New chat** starts over. Claude here can
-  only control the TV and search the web; for changes to the Pi itself, use Claude in PuTTY.
+  only control the TV and search the web; for changes to the Pi itself, use Claude in PuTTY or in
+  the Claude app (see "Claude on your phone" below).
 - **Remote:** arrows and **OK** to move around, **Back**, **Exit (Esc)** to leave a video or full
   screen, ⏯ play/pause, and **Type on the TV**: tap a search box on the TV first, then type a word
   on your phone and tap **Send**. Hold an arrow to keep moving.
@@ -121,6 +122,19 @@ asking the router to always give the Pi the same address (a "DHCP reservation") 
 
 Speech-to-text happens on your phone (Android's own voice typing, which uses Google); only the
 text goes to the Pi. Claude's answers use Jake's Claude account, like Claude in PuTTY does.
+
+## Claude on your phone (Claude app, Code tab)
+
+You can talk to the full Claude on the Pi (the same one as in PuTTY) from the **Claude app** on
+your phone: open it, tap **Code**, and pick **redcell03**. It starts by itself when the Pi turns
+on and comes back by itself after Wi-Fi drops, so you don't need PuTTY open.
+
+If redcell03 is missing or grey in the app:
+1. Wait a minute: after a Wi-Fi drop or a restart it comes back by itself.
+2. Still missing? Open the **TV Remote** app > **Apps** > **Claude on your phone** > **Restart
+   Claude**, and wait 30 seconds. The card also says what's wrong (for example "needs signing in").
+3. Still not working? In PuTTY type `bash ~/RasPi/scripts/phase1/90-claude-remote.sh --status`
+   and show Claude what it says.
 
 ## Other options
 

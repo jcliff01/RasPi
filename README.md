@@ -52,7 +52,7 @@ Claude works over SSH and can't see or touch the TV, so a few things are yours:
 | `docs/phase-2-security-baseline.md` | Basic hardening, after phase 1 |
 | `docs/later-phases.md` | Home server plan and your open decisions |
 | `docs/using-the-tv.md` | How to use the apps, add games and pair controllers |
-| `scripts/` | The install scripts Claude runs |
+| `scripts/` | The install scripts Claude runs (`scripts/claude-remote/` keeps Claude reachable from the phone app, step 1.16) |
 | `webui/` | TV Hub: the TV home screen, phone remote and voice app (steps 1.13 to 1.15) |
 
 These scripts are new and haven't been run on real hardware yet, so expect Claude to fix a

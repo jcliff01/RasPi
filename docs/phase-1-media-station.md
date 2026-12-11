@@ -276,6 +276,57 @@ changes, so suggest Jake reserve the Pi's address in his router. To start over:
 `rm -r ~/.config/tv-hub/tls` and re-run the script (then every phone reinstalls the certificate).
 `TVHUB_HTTPS=0` in the service turns https off.
 
+## 1.16 Claude on the phone, always on (Remote Control)
+
+Keeps Claude Code on this Pi reachable from the **Claude app on Jake's phone** (Code tab) and from
+claude.ai/code, all the time. Until now it only worked while a `claude remote-control` window was
+open in PuTTY, so it dropped whenever PuTTY closed, the Wi-Fi blinked for more than ~10 minutes,
+or the Pi restarted. This is separate from the Talk tab (1.15): Talk only controls the TV; this is
+full Claude Code in `~/RasPi`, the same as in PuTTY.
+
+How it works (explain to Jake in two sentences before running):
+- A user service, `claude-remote`, runs `claude remote-control --spawn same-dir --capacity 2`
+  in `~/RasPi` inside a private tmux session (`tmux -L claude-remote`). tmux gives Claude a real
+  terminal without a PuTTY window. The service starts at boot; **linger** (one `sudo loginctl
+  enable-linger cliff`) lets it start before anyone logs in.
+- `scripts/claude-remote/run.sh` (copied to `~/.local/share/claude-remote/` so `git pull` can't
+  change it mid-run) waits for the internet, then starts Claude, and starts it again whenever it
+  exits. Claude itself reconnects after short Wi-Fi drops; after about 10 minutes offline it exits
+  and the loop brings it back. Restarted within ~4 hours, the same chats come back on the phone.
+  Quick repeated failures (signed out) back off to one try every 5 minutes.
+- systemd restarts the whole service if it dies, and a timer (`claude-remote-check.timer`) checks
+  every 5 minutes. Events (not conversations) go to `~/raspi-logs/claude-remote.log`, kept short.
+- The TV Remote app gets a **Claude on your phone** card (Apps tab): shows whether it's on and
+  has a **Restart Claude** button, so Jake can fix it from his phone without PuTTY.
+- At most 2 phone sessions at once (4 GB RAM). Remote Control uses Jake's claude.ai sign-in;
+  it doesn't work with API keys or `claude setup-token` tokens, and the script checks for them.
+
+Installs `tmux` if missing (named here, so no extra OK needed). Needs Claude Code signed in.
+```bash
+bash scripts/phase1/90-claude-remote.sh
+```
+**First run only:** Claude asks `Enable Remote Control? (y/n)` (and possibly whether to trust
+`~/RasPi`) inside the tmux session. The script stops and prints these steps for Jake:
+1. In PuTTY: `tmux -L claude-remote attach`
+2. Press **y**, then Enter (for each question).
+3. Press **Ctrl+B**, then **D**, to leave it running. Then re-run the script.
+
+**Verify:** ends with `PASS: Claude remote is on and starts at boot.` Then ask Jake to open the
+Claude app > **Code** and check that `redcell03` is there with a green dot and answers a message.
+Tick 1.16 when it does. At the next reboot Jake approves, check it comes back by itself.
+
+**If you (Claude) are running inside this service** (Jake is talking to you from his phone), the
+script won't restart or stop the service, since that would cut off this conversation. New files
+are copied and load at the next restart: ask Jake to tap **Restart Claude** in the TV Remote app
+or run the `--restart` command in PuTTY. Never `systemctl --user restart claude-remote` yourself
+in that case.
+
+Useful commands: `--status` (state and last events), `--restart`, `--stop` (off, also at boot),
+`--start`, `--remove`. To watch Claude's screen: `tmux -L claude-remote attach`, leave with
+Ctrl+B then D (never Ctrl+C there: that stops Claude, and the service starts it again).
+If it keeps dropping even with good Wi-Fi, check Wi-Fi power saving with `iw wlan0 get power_save`
+and tell Jake; turning it off is a Wi-Fi setting, so ask him first.
+
 ## Phase 1 done when
 
 All 1.x boxes in `PROGRESS.md` are ticked (1.12 may be marked "skipped by Jake").
