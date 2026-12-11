@@ -100,6 +100,8 @@
   .btn.danger { color: var(--bad); }
   .btn.big { font-size: 22px; }
   .btn[disabled] { opacity: 0.45; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #0b1020; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
   .note { margin: 0; color: var(--warn); font-size: 14px; }
   .note:empty { display: none; }
@@ -289,6 +291,15 @@
         <button class="btn primary" type="submit">Play</button>
       </form>
       <p class="hint">In the YouTube or Spotify app, tap Share, then Copy link, and paste it here.</p>
+    </section>
+    <section class="card">
+      <h2>Sofa mode</h2>
+      <div class="row3" id="sofaBtns">
+        <button class="btn" type="button" data-sofa="off" aria-pressed="false">Normal</button>
+        <button class="btn" type="button" data-sofa="big" aria-pressed="false">Big</button>
+        <button class="btn" type="button" data-sofa="bigger" aria-pressed="false">Bigger</button>
+      </div>
+      <p class="hint" id="sofaHint">Makes all the writing on the TV bigger: menus, apps, browser and home screen.</p>
     </section>
     <section class="card">
       <h2>Phone PIN</h2>
@@ -972,6 +983,7 @@ async function refresh() {
     $("dryRun").style.display = s.dry_run ? "block" : "none";
     showPinMode(s.pin_off_until || 0);
     showClaudeRemote(s.claude_remote);
+    showSofa(s.sofa);
     $("todayPinBox").classList.toggle("hidden", !s.pin);
     if (s.pin) $("todayPin").textContent = s.pin;
     homeOpen = s.home_screen.open;
@@ -1083,6 +1095,17 @@ function setDiag(open) {
 }
 $("diagBtn").addEventListener("click", () => setDiag(!diagOpen));
 setDiag(diagOpen);
+
+// ---------- sofa mode (bigger writing on the TV) ----------
+function showSofa(sofa) {
+  const level = (sofa && sofa.level) || "off";
+  document.querySelectorAll("[data-sofa]").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.sofa === level)));
+}
+document.querySelectorAll("[data-sofa]").forEach((b) => b.addEventListener("click", async () => {
+  showSofa({ level: b.dataset.sofa });   // show the choice straight away; refresh() corrects it
+  await act("/api/sofa", { level: b.dataset.sofa });
+}));
 
 // ---------- PIN on/off switch (for testing) ----------
 function showPinMode(until) {

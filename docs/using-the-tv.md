@@ -63,7 +63,9 @@ Apps tab once (see "The TV Remote app" below) to get a real app with a microphon
 six tabs:
 
 - **Apps:** tap an app to open it on the TV, or **Close** to close it. **Close everything** gets you
-  back to the home screen. Paste a YouTube or Spotify link and tap **Play**. **Restart** and
+  back to the home screen. Paste a YouTube or Spotify link and tap **Play**. **Sofa mode** makes
+  all the writing on the TV bigger, in every app and on the desktop: tap **Big** or **Bigger**,
+  and **Normal** to go back (it stays on after a restart). **Restart** and
   **Shut down** the Pi are at the bottom (they ask first). Tap **Show** next to **Pi health** to see
   CPU, memory, disk space, temperature, the busiest programs, who is signed in to the Pi (TV
   desktop, PuTTY/SSH) and which phones or PCs used the remote in the last 10 minutes. A yellow

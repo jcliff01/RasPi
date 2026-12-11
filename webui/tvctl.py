@@ -14,6 +14,7 @@ nothing else. It talks to the hub on localhost, which can only do the hub's fixe
   python3 tvctl.py link https://www.youtube.com/watch?v=...   (YouTube, YouTube Music, Spotify only)
   python3 tvctl.py search-youtube "words"       open a YouTube search on the TV
   python3 tvctl.py home show|hide               the TV's home screen
+  python3 tvctl.py sofa off|big|bigger          sofa mode: everything on the TV bigger
 """
 from __future__ import annotations
 
@@ -96,6 +97,8 @@ def main(argv: list[str]) -> None:
         done(call("/api/open-link", {"url": "https://www.youtube.com/results?search_query=" + quote_plus(words)}))
     elif cmd == "home":
         done(call("/api/home-screen", {"action": arg}))
+    elif cmd == "sofa":
+        done(call("/api/sofa", {"level": arg or "big"}))
     else:
         done({"ok": False, "error": f"Unknown command '{cmd}'. Run with --help."})
 

@@ -56,6 +56,7 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # our own modules (python3 -I skips this)
 import assistant  # noqa: E402
+import display  # noqa: E402
 import tlsutil  # noqa: E402
 import vkbd  # noqa: E402
 
@@ -543,6 +544,7 @@ def status(local: bool = False, show_pin: bool = False) -> dict:
         "system": system_state(),
         "pin_off_until": pin_off_until(),
         "claude_remote": cached("claude_remote", 10, claude_remote_state),
+        "sofa": SOFA.state(),
         # Today's PIN, for adding a new phone: shown on the TV's home screen and to phones that
         # really paired (not to anyone while the PIN is switched off).
         **({"pin": current_pin(), "pin_changes_at": f"{PIN_NEW_DAY_HOUR}:00"} if local or show_pin else {}),
@@ -1156,6 +1158,23 @@ def action_claude_remote(data: dict) -> str:
 ACTIONS["/api/claude-remote"] = action_claude_remote
 
 
+# ---------- sofa mode: everything on the TV bigger (display.py) ----------
+
+SOFA = display.Sofa(CONFIG / "sofa.json", log=log, dry_run=DRY_RUN)
+
+
+def action_sofa(data: dict) -> str:
+    level = str(data.get("level", "")).lower()
+    level = {"on": "big", "true": "big", "false": "off", "normal": "off"}.get(level, level)
+    try:
+        return SOFA.set(gui_env(), level)
+    except display.DisplayError as err:
+        raise HubError(str(err))
+
+
+ACTIONS["/api/sofa"] = action_sofa
+
+
 def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -1475,6 +1494,7 @@ def keep_certificate_current() -> None:
 def main() -> None:
     global _tls_ctx
     current_pin()  # make one on first start
+    threading.Thread(target=SOFA.keep_applied, args=(gui_env, threading.Event()), daemon=True).start()
     threading.Thread(target=keep_pin_current, daemon=True).start()
     if os.environ.get("TVHUB_HTTPS", "1") != "0":
         _tls_ctx = tlsutil.make_context(CONFIG, HOSTNAME, lan_ips(), log)

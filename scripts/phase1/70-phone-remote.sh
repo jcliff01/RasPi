@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # 1.14 Phone remote: lets the TV Hub (1.13) press keys, move the mouse and type on the TV.
-# Installs three small tools from Raspberry Pi OS's own apt repo:
+# Installs small tools from Raspberry Pi OS's own apt repo:
 #   wtype     types keys and text   (Wayland virtual keyboard; labwc supports it)
 #   wlrctl    moves and clicks the mouse   (Wayland virtual pointer; labwc supports it)
 #   playerctl play/pause/next for YouTube, YouTube Music and Spotify in the browser
+#   wlr-randr sofa mode: makes everything on the TV bigger (usually already installed)
 # If the desktop was switched to X11 (1.12), it installs xdotool instead of wtype/wlrctl.
 # Safe to re-run. Needs the TV Hub service from 60-tv-hub.sh and the desktop logged in on the TV.
 source "$(dirname "$0")/../lib.sh"
@@ -15,7 +16,7 @@ RUNTIME="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 step "Pre-checks"
 WL="$(find "$RUNTIME" -maxdepth 1 -type s -name 'wayland-[0-9]' -printf '%f\n' 2>/dev/null | sort | head -1)"
 if [ -n "$WL" ]; then
-  SESSION=wayland; TOOLS=(wtype wlrctl playerctl)
+  SESSION=wayland; TOOLS=(wtype wlrctl playerctl wlr-randr)
 elif [ -S /tmp/.X11-unix/X0 ]; then
   SESSION=x11; TOOLS=(xdotool playerctl)
 else
@@ -49,6 +50,7 @@ if [ "$SESSION" = wayland ]; then
     || die "The desktop refused the virtual keyboard (webui/vkbd.py). See docs/phase-1-media-station.md 1.14."
   wlrctl pointer move 1 0 && wlrctl pointer move -1 0 \
     || die "The desktop refused the virtual mouse (wlrctl). See docs/phase-1-media-station.md 1.14."
+  wlr-randr | grep -q "Scale:" || die "wlr-randr can't see the TV screen, so sofa mode won't work."
 else
   export DISPLAY=:0
   xdotool key Shift_L && xdotool mousemove_relative -- 1 0 && xdotool mousemove_relative -- -1 0 \
