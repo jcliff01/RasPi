@@ -211,7 +211,10 @@ def browser_mains() -> list[tuple[int, str, bool]]:
         except OSError:
             continue
         args = raw.split(b"\0")
-        kind = BROWSER_EXES.get(os.path.basename(args[0].decode(errors="replace")))
+        # Chromium rewrites its process title into one space-separated string, so take the
+        # first word, not the whole first argument.
+        exe = args[0].decode(errors="replace").split(" ", 1)[0]
+        kind = BROWSER_EXES.get(os.path.basename(exe))
         if not kind:
             continue
         text = raw.decode(errors="replace")
