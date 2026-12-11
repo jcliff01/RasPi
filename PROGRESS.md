@@ -23,7 +23,7 @@ Add notes to the log at the bottom. Never write secrets here.
 - [ ] 1.14 Phone remote (`70-phone-remote.sh`): arrows, touchpad and typing work from Jake's phone, saved to his home screen
 
 ## Phase 2: Security baseline (start only after phase 1 and Jake's OK)
-- [ ] 2.1 Automatic security updates
+- [x] 2.1 Automatic security updates
 - [ ] 2.2 SSH key login works from Jake's PC (tested in a second window)
 - [ ] 2.3 SSH passwords off (only after 2.2, with Jake's OK)
 - [ ] 2.4 Firewall (ufw) on, SSH still reachable (on 2026-12-10; waiting for Jake to check PuTTY and the phone remote)
@@ -55,3 +55,4 @@ Add notes to the log at the bottom. Never write secrets here.
 - 2026-12-10: TV Hub Games tab: upload, list and delete ROMs in ~/ROMs/<console> from a paired phone or PC (raw upload with progress, per-console file types, no overwrite, 1.5 GB limit, keeps 3 GB free, BIOS also copied to RetroArch's system folder). `#games` in the URL opens the tab. Tested on a scratch server (upload, duplicates, bad names and types, cut-off upload, delete, unpaired = 401). Hub restarted with 60-tv-hub.sh, which also turned on the 1.14 PIN pairing; 60-tv-hub.sh no longer warns when the firewall already allows port 8080.
 - 2026-12-10: TV Hub: PIN on/off switch for debugging (Apps tab "Phone PIN", or `60-tv-hub.sh --pin-off` / `--pin-on`). While off, any home-network device can use the remote; it switches back on by itself after 24 h; a paired device or the TV is needed to flip it. Jake asked for it off: switched off now, back on by itself Fri 03:05 unless turned on sooner.
 - 2026-12-10: Rebuild on a fresh image (Debian 13). Claude ran 1.1-1.5, verify.sh, 60-tv-hub.sh and 70-phone-remote.sh over SSH from Jake's PC; all passed. Passwordless sudo added for the build (/etc/sudoers.d/010_cliff-nopasswd), to remove afterwards. Jake approved the reboot; rebooted fine. TV Home now opens at login (60-tv-hub.sh --kiosk). Fixed TV Hub browser detection: the newer Chromium rewrites its process title into one string, so the hub could not see open browser apps or the home screen ("Close all apps" missed them). Phase 2 not redone yet on the new image.
+- 2026-12-10: New image, phase 2: 2.1 unattended-upgrades installed, enabled and active (both 20auto-upgrades lines "1"). 2.4 ufw on: deny incoming; allowed from 192.168.1.0/24 only: 22/tcp (SSH), 8080/tcp (TV Hub), 5353/udp (mDNS). Enabled behind a 5-minute auto-disable timer, disarmed after a fresh SSH login and the TV Hub worked from Jake's PC. Port 111 (rpcbind) and Stremio's 11470/12470 now blocked from the network. Not ticked until Jake confirms a new PuTTY window and Stremio streaming. PuTTY will warn that redcell03's host key changed: expected after the rebuild.
