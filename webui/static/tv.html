@@ -272,7 +272,7 @@ async function refresh() {
     strong.textContent = s.remote_url.replace(/\/$/, "");
     remote.appendChild(strong);
     if (s.pin) {
-      remote.appendChild(document.createTextNode("  ·  PIN "));
+      remote.appendChild(document.createTextNode("  ·  Today's PIN "));
       const pin = document.createElement("strong");
       pin.textContent = s.pin;
       remote.appendChild(pin);

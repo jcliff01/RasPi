@@ -192,13 +192,16 @@ is lost). Don't write the PIN in this repo or in `PROGRESS.md`.
 
 Turns the TV Hub page into a full remote for the family's Android phones. It adds a **Remote**
 tab (arrow pad with OK, Back, Exit, Full screen, play/pause/next/previous, type text on the TV)
-and a **Touchpad** tab (slide to move the pointer, tap to click, two fingers to scroll or
+and a **Mouse** tab (slide to move the pointer, tap to click, two fingers to scroll or
 right-click), plus a volume bar on every tab and Restart / Shut down buttons (with a "Are you
 sure?" box) on the Apps tab. No app store or APK: it's the same web page, saved to each phone's
 home screen.
 
 How it presses keys: the default desktop (labwc, Wayland) accepts a "virtual keyboard" and
-"virtual mouse" from programs. `wtype` and `wlrctl` use those (checked against labwc, Dec 2026).
+"virtual mouse" from programs. Keys and text go through `webui/vkbd.py`, a small built-in virtual
+keyboard that sends a normal US layout and real key codes, like a USB keyboard. (`wtype` was used
+at first, but it invents key codes, so Chromium-based apps such as Brave, Spotify and the TV home
+screen misread typed text: Dec 11 fix. It stays installed as a fallback.) `wlrctl` moves the mouse.
 `playerctl` sends play/pause to whatever is playing in Brave or Chromium. These three come from
 the normal Raspberry Pi OS apt repo and are small. Nothing changes the desktop, users, groups or
 permissions; no switch to X11 is needed. (If Jake ever did switch to X11 for 1.12, the script
@@ -217,7 +220,7 @@ bash scripts/phase1/70-phone-remote.sh
 them). Then Jake, on his phone (numbered steps for him):
 1. Open Chrome and go to the address shown (e.g. `http://192.168.1.x:8080`).
 2. Type the PIN from the bottom of the TV home screen (or the one Claude tells him) and his name.
-3. Remote tab: press ▶ and OK; the TV reacts. Touchpad tab: the pointer moves on the TV.
+3. Remote tab: press ▶ and OK; the TV reacts. Mouse tab: the pointer moves on the TV. Keyboard tab: type a word into a search box on the TV.
 4. Chrome menu (⋮) > **Add to Home screen** > Add. A "TV Remote" icon appears.
 Ask him to confirm each works, then tick 1.14. Each family phone repeats steps 1, 2 and 4.
 
