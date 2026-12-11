@@ -123,13 +123,34 @@
   .dpad .up { grid-area: 1 / 2; } .dpad .left { grid-area: 2 / 1; } .dpad .ok { grid-area: 2 / 2; }
   .dpad .right { grid-area: 2 / 3; } .dpad .down { grid-area: 3 / 2; }
 
-  /* touchpad */
+  /* touchpad: its own lighter tone, a clear outline, and a glow under each finger */
   .pad {
-    height: min(58vh, 460px); border-radius: 20px; background: radial-gradient(circle at 50% 40%, #1b2030, #12151c);
-    border: 1px solid var(--line); touch-action: none; position: relative; display: grid; place-items: center;
-    color: var(--muted); font-size: 14px; text-align: center; padding: 20px; line-height: 1.6;
+    height: min(56vh, 440px); border-radius: 22px; touch-action: none; position: relative; overflow: hidden;
+    background:
+      radial-gradient(circle, rgba(255,255,255,0.07) 1px, transparent 1.6px) 0 0 / 22px 22px,
+      linear-gradient(160deg, #2a3350, #1c2236 70%);
+    border: 2px solid rgba(109,140,255,0.55);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.05), inset 0 10px 30px rgba(0,0,0,0.35), 0 0 0 4px rgba(109,140,255,0.08);
+    transition: border-color 120ms, box-shadow 120ms;
   }
-  .pad.active { border-color: var(--accent); }
+  .pad.active { border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08), inset 0 10px 30px rgba(0,0,0,0.3), 0 0 0 5px rgba(109,140,255,0.22); }
+  .pad .padlabel { position: absolute; top: 12px; left: 16px; font-size: 12px; font-weight: 700; letter-spacing: 0.12em;
+                   color: #aab8ff; text-transform: uppercase; pointer-events: none; }
+  .pad .padhelp { position: absolute; inset: 0; display: grid; place-items: center; padding: 28px; text-align: center;
+                  color: #c5cce0; font-size: 15px; line-height: 1.7; pointer-events: none; transition: opacity 200ms; }
+  .pad.active .padhelp { opacity: 0.18; }
+  .pad .padstate { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; font-size: 13px; font-weight: 700;
+                   color: #dfe5ff; pointer-events: none; opacity: 0; transition: opacity 250ms; }
+  .pad .padstate.show { opacity: 1; }
+  .pad .finger { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; pointer-events: none;
+                 background: radial-gradient(circle, rgba(140,165,255,0.55), rgba(109,140,255,0.15) 55%, transparent 70%);
+                 border: 2px solid rgba(170,190,255,0.7); transition: opacity 250ms, transform 250ms; }
+  .pad .finger.gone { opacity: 0; transform: scale(1.6); }
+  .padtip { display: flex; gap: 10px; align-items: center; background: #24304f; border: 1px solid rgba(109,140,255,0.45);
+            border-radius: 14px; padding: 10px 12px; font-size: 14px; line-height: 1.4; }
+  .padtip span { flex: 1; }
+  .padtip button { min-height: 40px; flex: none; }
   .sens { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
   .sens input { min-height: 0; padding: 0; accent-color: var(--accent); }
 
@@ -370,7 +391,13 @@
   <!-- Touchpad -->
   <div class="panel hidden" id="tab-touch">
     <p class="note input-note"></p>
-    <div class="pad" id="pad">Slide one finger to move the pointer<br>Tap to click · Two-finger tap: right click<br>Slide two fingers up or down to scroll</div>
+    <div class="padtip hidden" id="padTip" role="status"><span id="padTipText"></span>
+      <button class="btn" type="button" id="padTipOk">Got it</button></div>
+    <div class="pad" id="pad" aria-label="Mouse pad">
+      <div class="padlabel">Mouse pad</div>
+      <div class="padhelp">Slide one finger to move the pointer<br>Tap to click · Two-finger tap: right click<br>Slide two fingers up or down to scroll</div>
+      <div class="padstate" id="padState" aria-live="polite"></div>
+    </div>
     <div class="row">
       <button class="btn" type="button" data-click="left">Click</button>
       <button class="btn" type="button" data-click="right">Right click</button>
@@ -855,11 +882,73 @@ async function flushPad() {
   flushPad();
 }
 
+// ---- what the pad shows: a glow under each finger and a word about what's happening ----
+const fingers = new Map();   // pointerId -> glow element
+let stateTimer = 0;
+function padState(text) {
+  const el = $("padState");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(stateTimer);
+  stateTimer = setTimeout(() => el.classList.remove("show"), 900);
+}
+function placeFinger(e) {
+  let f = fingers.get(e.pointerId);
+  if (!f) { f = document.createElement("div"); f.className = "finger"; pad.appendChild(f); fingers.set(e.pointerId, f); }
+  const r = pad.getBoundingClientRect();
+  f.style.left = (e.clientX - r.left) + "px";
+  f.style.top = (e.clientY - r.top) + "px";
+}
+function dropFinger(id) {
+  const f = fingers.get(id);
+  if (!f) return;
+  fingers.delete(id);
+  f.classList.add("gone");
+  setTimeout(() => f.remove(), 260);
+}
+
+// ---- tips: watch how the pad is used (only on this phone, nothing is sent) and help ----
+const TIPS = {
+  scroll: "To scroll the page on the TV, slide two fingers up or down.",
+  slow: "Lots of sliding to get across the screen? Turn Speed up below, or lift your finger and slide again.",
+  press: "That was a long press. For a click, tap quickly and lift.",
+  keys: "Clicked a search box on the TV? Type into it on the Keyboard tab.",
+};
+const coach = JSON.parse(localStorage.getItem("tvhub-coach") || "{}");   // tip -> times shown, or "done"
+const seen = { oneFingerVertical: 0, longPresses: 0, longSlides: 0, clicks: 0, scrolled: false };
+let tipShown = null;
+function tip(name) {
+  if (tipShown || coach[name] === "done" || (coach[name] || 0) >= 2) return;
+  coach[name] = (coach[name] || 0) + 1;
+  localStorage.setItem("tvhub-coach", JSON.stringify(coach));
+  tipShown = name;
+  $("padTipText").textContent = TIPS[name];
+  $("padTip").classList.remove("hidden");
+}
+$("padTipOk").addEventListener("click", () => {
+  if (tipShown) { coach[tipShown] = "done"; localStorage.setItem("tvhub-coach", JSON.stringify(coach)); }
+  tipShown = null;
+  $("padTip").classList.add("hidden");
+});
+function learn(g, clicked) {
+  const h = pad.clientHeight || 400;
+  if (clicked) {
+    if (g.maxFingers === 1 && ++seen.clicks === 4) tip("keys");
+    return;
+  }
+  if (g.maxFingers >= 2) { if (g.scrolled) seen.scrolled = true; return; }
+  const ms = performance.now() - g.start;
+  if (ms >= 260 && ms < 900 && g.moved < 12 && ++seen.longPresses >= 2) tip("press");
+  if (g.moved > 120 && Math.abs(g.dy) > 3 * Math.abs(g.dx) && !seen.scrolled && ++seen.oneFingerVertical >= 3) tip("scroll");
+  if (g.moved > 2.2 * h && parseFloat(sens.value) < 4 && ++seen.longSlides >= 2) tip("slow");
+}
+
 pad.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   pad.setPointerCapture(e.pointerId);
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (!gesture) gesture = { start: performance.now(), maxFingers: 0, moved: 0 };
+  placeFinger(e);
+  if (!gesture) gesture = { start: performance.now(), maxFingers: 0, moved: 0, dx: 0, dy: 0, scrolled: false };
   gesture.maxFingers = Math.max(gesture.maxFingers, touches.size);
   pad.classList.add("active");
 });
@@ -869,7 +958,9 @@ pad.addEventListener("pointermove", (e) => {
   if (!t || !gesture) return;
   const dx = e.clientX - t.x, dy = e.clientY - t.y;
   t.x = e.clientX; t.y = e.clientY;
+  placeFinger(e);
   gesture.moved += Math.abs(dx) + Math.abs(dy);
+  gesture.dx += dx; gesture.dy += dy;
   if (touches.size >= 2) {
     // Two fingers: scroll. Only count one finger so the speed doesn't double.
     if (e.pointerId !== touches.keys().next().value) return;
@@ -877,8 +968,11 @@ pad.addEventListener("pointermove", (e) => {
     while (Math.abs(scrollAcc) >= 28) {
       const s = scrollAcc > 0 ? -1 : 1;   // fingers up = page moves down, like a phone
       scrollSteps += s; scrollAcc += s * 28;
+      gesture.scrolled = true;
+      padState(s < 0 ? "Scrolling down" : "Scrolling up");
     }
   } else {
+    if (Math.abs(dx) + Math.abs(dy) > 2) padState("Moving the pointer");
     const speed = Math.hypot(dx, dy);
     const gain = parseFloat(sens.value) * (speed > 12 ? 1.8 : speed > 5 ? 1.3 : 1);
     moveX += dx * gain; moveY += dy * gain;
@@ -888,12 +982,15 @@ pad.addEventListener("pointermove", (e) => {
 
 function padEnd(e) {
   touches.delete(e.pointerId);
+  dropFinger(e.pointerId);
   if (touches.size || !gesture) return;
   const quick = performance.now() - gesture.start < 260 && gesture.moved < 12;
   if (quick) {
     buzz();
+    padState(gesture.maxFingers >= 2 ? "Right click" : "Click");
     act("/api/pointer", { action: "click", button: gesture.maxFingers >= 2 ? "right" : "left" }, true);
   }
+  learn(gesture, quick);
   gesture = null; scrollAcc = 0;
   pad.classList.remove("active");
 }

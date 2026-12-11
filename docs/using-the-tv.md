@@ -88,8 +88,12 @@ six tabs:
   🎤 on your phone's own keyboard in the typing box does the same. Below are special keys (Esc,
   Tab, arrows, Home/End, F1 for the RetroArch menu, F5 reload, F11 full screen) and shortcuts
   (select all, copy, paste, undo, find, address bar, switch app).
-- **Mouse:** slide a finger to move the pointer, tap to click, two fingers up/down to scroll,
-  two-finger tap to right-click.
+- **Mouse:** the outlined blue **Mouse pad**. Slide a finger to move the pointer, tap to click,
+  two fingers up/down to scroll, two-finger tap to right-click. A glow shows where your finger is,
+  and a word at the bottom says what happened (Click, Scrolling down). If the phone notices
+  something that could be easier (scrolling with one finger, long presses that don't click,
+  lots of sliding), a tip appears above the pad; **Got it** hides it for good. Tips are worked out
+  on the phone only; nothing about how you use it is sent anywhere.
 - **Games:** add and remove RetroArch games. Pick the console, tap **Choose files** (you can pick
   several), then **Upload** and watch the bar. Each console only takes its own file types (for
   example `.nes` or `.zip` for NES); a game that's already there isn't replaced (delete it first);
