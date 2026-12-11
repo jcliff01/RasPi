@@ -232,6 +232,50 @@ to the previous page. The power buttons use `systemctl`, falling back to `cliff`
 sudo. Touchpad speed has a slider; if scrolling feels too fast or slow, change `steps * 15` in
 `action_pointer` in `webui/server.py`.
 
+## 1.15 Phone app with voice (Talk to Claude)
+
+Turns the remote into an installable phone app with a **Talk** tab: push-to-talk on the phone,
+the words go to Claude Code on this Pi, and the reply shows on the phone and is read aloud.
+Claude can control the TV (open apps, volume, keys, typing, YouTube searches) and search the web.
+
+How it fits together (explain to Jake in two sentences before running):
+- **https at home:** Chrome only allows the microphone and app install on https. The hub now
+  answers https *and* http on the same port 8080 (so the firewall needs no change). The Pi makes
+  its own certificate authority once, limited by "name constraints" to private home addresses and
+  the Pi's names, so even a stolen copy can't fake real websites. Files: `~/.config/tv-hub/tls/`
+  (owner-only; never commit them). The TV's home screen keeps using plain http on localhost.
+- **Voice:** the phone turns speech into text (Android's speech recognition) and speaks replies;
+  the Pi only sees text. `webui/assistant.py` runs `claude -p` as cliff in
+  `~/.config/tv-hub/assistant` with `--setting-sources project --strict-mcp-config` and
+  `--allowedTools` limited to `python3 <repo>/webui/tvctl.py ...` and WebSearch. Anything else is
+  refused automatically (print mode can't ask permission). No API key is stored anywhere; it uses
+  the Pi's Claude Code sign-in, so it counts toward Jake's Claude usage. Model: `sonnet` (set
+  `TVHUB_CLAUDE_MODEL` in the service to change). One question at a time; each phone keeps its
+  own conversation for 30 minutes.
+- **Home only:** the hub already refuses anything outside the home network. The app keeps a copy
+  of its page on the phone, so away from home it opens and says "Not at home" instead of an error.
+
+Needs 1.13 and 1.14 done, and Claude Code signed in on the Pi. `openssl` comes with Raspberry Pi
+OS (the script installs it if missing).
+```bash
+bash scripts/phase1/80-phone-app.sh
+```
+**Verify:** ends with `PASS: Phone app ready. On each phone, at home: open http://.../setup ...`.
+The script checks https with the Pi's certificate, that the TV's http page still works, that
+`tvctl.py` reaches the hub, and asks Claude one test question. Then guide Jake (numbered steps;
+the setup page shows the same):
+1. On his phone, in Chrome: `http://<pi-ip>:8080/setup` > **Download certificate**.
+2. Settings > search **CA certificate** > Install anyway > pick `redcell03-tv-remote.crt`.
+3. Back in Chrome: **Open the secure remote**, enter the PIN if asked, ⋮ > **Install app**.
+4. Open the new **TV Remote** icon > **Talk** > tap the mic, allow it, say "Turn the volume up".
+Tick 1.15 when the TV reacts and the reply is spoken. Each family phone repeats steps 1 to 3.
+
+If the Pi's address changes, the hub makes a new certificate by itself within 10 minutes (old
+addresses keep working); phones don't need to reinstall anything, but the app's saved address
+changes, so suggest Jake reserve the Pi's address in his router. To start over:
+`rm -r ~/.config/tv-hub/tls` and re-run the script (then every phone reinstalls the certificate).
+`TVHUB_HTTPS=0` in the service turns https off.
+
 ## Phase 1 done when
 
 All 1.x boxes in `PROGRESS.md` are ticked (1.12 may be marked "skipped by Jake").

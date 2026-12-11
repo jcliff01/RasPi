@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0e13">
+<title>Set up the TV Remote app</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+  :root { --bg: #0c0e13; --surface: #161a22; --surface-2: #222835; --line: #2a303c; --text: #f3f5f9;
+          --muted: #9aa3b4; --ok: #3ddc84; --warn: #ffb547; --accent: #6d8cff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 20px 16px 40px;
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+  .wrap { max-width: 560px; margin: 0 auto; display: grid; gap: 14px; }
+  h1 { font-size: 24px; margin: 0; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p, li { color: var(--muted); margin: 0; }
+  ol { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 6px; }
+  b { color: var(--text); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: grid; gap: 10px; }
+  .num { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent);
+         color: #0b1020; font-weight: 800; margin-right: 8px; }
+  .btn { display: block; text-align: center; text-decoration: none; min-height: 52px; line-height: 52px; border-radius: 14px;
+         background: var(--accent); color: #0b1020; font-weight: 700; border: 0; font-size: 16px; width: 100%; }
+  .btn.ghost { background: var(--surface-2); color: var(--text); }
+  .status { border-radius: 12px; padding: 10px 12px; background: var(--surface-2); font-weight: 600; }
+  .status.ok { color: var(--ok); }
+  .status.wait { color: var(--warn); }
+  .hidden { display: none; }
+  code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; color: var(--text); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Set up the TV Remote app</h1>
+  <p>Do this once on each phone, at home on the Wi-Fi. It takes about two minutes. Afterwards the
+    remote opens like a normal app from your home screen, and you can <b>talk</b> to it.</p>
+
+  <div class="card hidden" id="doneCard">
+    <div class="status ok">✓ This phone trusts the TV Remote. You're nearly done.</div>
+    <p>In Chrome, tap the menu <b>⋮</b>, then <b>Install app</b> (or <b>Add to Home screen</b> &gt; <b>Install</b>).
+      A <b>TV Remote</b> icon appears on your home screen. Open the remote from that icon from now on.</p>
+    <a class="btn" href="/">Open the remote</a>
+  </div>
+
+  <div id="steps">
+    <div class="card">
+      <h2><span class="num">1</span>Download the Pi's certificate</h2>
+      <p>This lets your phone know it's really talking to the TV computer, so Chrome allows the
+        microphone and a proper app.</p>
+      <a class="btn" id="dl" href="/tv-remote-ca.crt" download>Download certificate</a>
+    </div>
+    <br>
+    <div class="card">
+      <h2><span class="num">2</span>Install it in Settings</h2>
+      <ol>
+        <li>Open the phone's <b>Settings</b> app and type <b>CA certificate</b> in the search bar at the top.</li>
+        <li>Tap <b>CA certificate</b> (on some phones: Security &gt; More security settings &gt; Encryption &amp;
+          credentials &gt; Install a certificate &gt; CA certificate).</li>
+        <li>Tap <b>Install anyway</b>, unlock the phone if it asks, and pick the file
+          <code id="fname">tv-remote.crt</code> from Downloads.</li>
+      </ol>
+      <p>Android shows a warning because the certificate wasn't bought from a company. That's
+        expected. This one can only vouch for devices inside a home network (addresses like
+        192.168.x.x and names ending in .local), never for websites like Google or your bank.</p>
+    </div>
+    <br>
+    <div class="card">
+      <h2><span class="num">3</span>Come back here</h2>
+      <div class="status wait" id="check">Waiting for the certificate… (this checks by itself)</div>
+      <a class="btn ghost" id="openHttps" href="#">Open the secure remote</a>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+const host = location.hostname, port = location.port ? ":" + location.port : "";
+const httpsUrl = "https://" + host + port + "/";
+document.getElementById("openHttps").href = httpsUrl;
+fetch("/api/status").then((r) => r.json()).then((s) => {
+  if (s.host) document.getElementById("fname").textContent = s.host + "-tv-remote.crt";
+}).catch(() => {});
+
+if (location.protocol === "https:") {
+  document.getElementById("doneCard").classList.remove("hidden");
+  document.getElementById("steps").classList.add("hidden");
+} else {
+  // A request to the https address only succeeds once the phone trusts the certificate.
+  const check = async () => {
+    try {
+      await fetch(httpsUrl + "manifest.webmanifest", { mode: "no-cors", cache: "no-store" });
+      const el = document.getElementById("check");
+      el.textContent = "✓ Installed. Tap below, then install the app from Chrome's menu.";
+      el.className = "status ok";
+      document.getElementById("openHttps").className = "btn";
+      return;
+    } catch (e) { /* not trusted yet */ }
+    setTimeout(check, 3000);
+  };
+  check();
+}
+</script>
+</body>
+</html>

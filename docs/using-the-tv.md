@@ -56,7 +56,9 @@ an app. **Go to desktop** closes the home screen.
 **On your phone or PC:** open the address shown at the bottom of the TV home screen, e.g.
 `http://192.168.1.x:8080` (on the PC, `http://redcell03:8080` also works). The first time, type the
 **PIN** shown next to it on the TV and your name. On Android, use Chrome's menu (⋮) >
-**Add to Home screen** to get a TV Remote icon. The remote has four tabs:
+**Add to Home screen** to get a TV Remote icon. Better: tap **Set up the app** at the top of the
+Apps tab once (see "The TV Remote app" below) to get a real app with a microphone. The remote has
+five tabs:
 
 - **Apps:** tap an app to open it on the TV, or **Close** to close it. **Close everything** gets you
   back to the home screen. Paste a YouTube or Spotify link and tap **Play**. **Restart** and
@@ -64,6 +66,13 @@ an app. **Go to desktop** closes the home screen.
   CPU, memory, disk space, temperature, the busiest programs, who is signed in to the Pi (TV
   desktop, PuTTY/SSH) and which phones or PCs used the remote in the last 10 minutes. A yellow
   line means something needs a look (too hot, weak power supply, memory or SD card almost full).
+- **Talk:** talk to Claude on the Pi. Tap the big microphone and speak (it stops when you pause),
+  or hold it while you talk and let go when you're done. You can also type. Claude answers on the
+  screen and out loud (switch **Read replies aloud** off for quiet), and can do things on the TV:
+  "Play relaxing piano music on YouTube", "Turn the volume down", "Open Stremio", "What's the
+  weather tomorrow?". Simple ones like "pause", "louder", "next" or "open YouTube" happen
+  instantly; anything else takes Claude a few seconds. **New chat** starts over. Claude here can
+  only control the TV and search the web; for changes to the Pi itself, use Claude in PuTTY.
 - **Remote:** arrows and **OK** to move around, **Back**, **Exit (Esc)** to leave a video or full
   screen, ⏯ play/pause, and **Type on the TV**: tap a search box on the TV first, then type a word
   on your phone and tap **Send**. Hold an arrow to keep moving.
@@ -87,6 +96,31 @@ ask Claude to "make a new TV remote PIN": every phone then has to enter the new 
 or PC on the home Wi-Fi can use the remote without pairing. A yellow line at the top says so, and
 it turns itself back on after 24 hours. From PuTTY: `bash ~/RasPi/scripts/phase1/60-tv-hub.sh --pin-off`
 or `--pin-on`. Devices outside the home network can never use the remote, PIN or not.
+
+## The TV Remote app (microphone, home-screen app)
+
+Phones only allow the microphone, and a real app, on a secure (https) connection. The Pi makes
+its own certificate for that, and each phone needs to trust it once. At home on the Wi-Fi:
+
+1. Open the remote in Chrome and tap **Set up the app** at the top of the Apps tab (or go to
+   `http://192.168.1.x:8080/setup`).
+2. Tap **Download certificate**.
+3. Open the phone's **Settings**, search for **CA certificate**, tap it, tap **Install anyway**,
+   unlock the phone, and pick the downloaded `redcell03-tv-remote.crt`.
+4. Back in Chrome the setup page says **Installed**. Tap **Open the secure remote**, enter the PIN
+   if asked, then Chrome menu (⋮) > **Install app**. Use the **TV Remote** icon from now on.
+5. The first time you tap the microphone, Chrome asks to use it: tap **Allow**.
+
+The certificate can only vouch for devices on a home network (addresses like 192.168.x.x and
+names ending in .local), so it can't be misused to fake other websites. To undo: Settings >
+search **User credentials** > remove it.
+
+Away from home, the app opens and says **Not at home** (or "You're on mobile data"). It only works
+on the home Wi-Fi. If the Pi gets a new address from the router, the app needs its new address;
+asking the router to always give the Pi the same address (a "DHCP reservation") avoids that.
+
+Speech-to-text happens on your phone (Android's own voice typing, which uses Google); only the
+text goes to the Pi. Claude's answers use Jake's Claude account, like Claude in PuTTY does.
 
 ## Other options
 

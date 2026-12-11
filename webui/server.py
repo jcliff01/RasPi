@@ -12,6 +12,9 @@ arrow keys, OK, back, a touchpad, typing text, play/pause, and restart/shut down
 It never runs a command sent by a browser: every button maps to a fixed program here.
 The Games tab uploads, lists and deletes RetroArch game files in ~/ROMs/<console>, only
 with that console's file types, never replacing a file, keeping 3 GB of the SD card free.
+Step 1.15: the same port also speaks https (with the Pi's own home-network certificate, see
+tlsutil.py), so phones can install it as an app and use the microphone, and the Talk tab sends
+what you say to Claude Code on the Pi (assistant.py), which can control the TV via tvctl.py.
 
 Safety:
   - Answers only devices on the home network, the Pi itself, or Tailscale (100.64.0.0/10).
@@ -39,6 +42,7 @@ import secrets
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -47,6 +51,10 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # our own modules (python3 -I skips this)
+import assistant  # noqa: E402
+import tlsutil  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
@@ -108,7 +116,10 @@ PAGES = {
     "/icon.svg": ("icon.svg", "image/svg+xml"),
     "/icon-192.png": ("icon-192.png", "image/png"),
     "/icon-512.png": ("icon-512.png", "image/png"),
+    "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
+    "/setup": ("setup.html", "text/html; charset=utf-8"),
 }
+_tls_ctx = None   # set in main() when https works
 
 _children: list[subprocess.Popen] = []
 _lock = threading.Lock()
@@ -486,6 +497,15 @@ def diagnostics() -> dict:
     }
 
 
+def lan_ips() -> list[str]:
+    """All of the Pi's IPv4 addresses on the home network (Wi-Fi and cable)."""
+    ips = [local_ip()]
+    code, out = run(["hostname", "-I"])
+    if code == 0:
+        ips += [ip for ip in out.split() if ":" not in ip and ip not in ips]
+    return ips
+
+
 def local_ip() -> str:
     """The Pi's address on the home network (no packet is sent)."""
     try:
@@ -515,6 +535,8 @@ def status(local: bool = False) -> dict:
                         "available": bool(browser_path("chromium") or browser_path("brave"))},
         "volume": volume_state(),
         "input": input_state(),
+        "assistant": assistant.state(),
+        "https": _tls_ctx is not None,
         "system": system_state(),
         "pin_off_until": pin_off_until(),
         # Only the TV itself is shown the PIN (on its home screen), never a phone.
@@ -1138,6 +1160,18 @@ class Handler(BaseHTTPRequestHandler):
             if not self.paired():
                 return self.need_pairing()
             return self.send_json(roms_state())
+        if path == "/tv-remote-ca.crt":
+            der = tlsutil.ca_der(CONFIG)
+            if not der:
+                return self.send_json({"ok": False, "error": "https isn't set up on the Pi yet."}, 404)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-x509-ca-cert")
+            self.send_header("Content-Disposition", f'attachment; filename="{HOSTNAME}-tv-remote.crt"')
+            self.send_header("Content-Length", str(len(der)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(der)
+            return
         page = PAGES.get(path)
         if not page:
             return self.send_json({"ok": False, "error": "Not found."}, 404)
@@ -1166,6 +1200,8 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
         if path == "/api/roms/upload":
             return self.upload_rom(url.query)
+        if path == "/api/assistant":
+            return self.ask_assistant()
         action = ACTIONS.get(path)
         if not action and path != "/api/pair":
             return self.send_json({"ok": False, "error": "Not found."}, 404)
@@ -1195,6 +1231,29 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "message": action(data)})
         except HubError as err:
             self.send_json({"ok": False, "error": str(err)}, 400)
+
+    def device_key(self) -> str:
+        """Which phone this is, for keeping its own conversation with Claude."""
+        try:
+            morsel = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
+        except CookieError:
+            morsel = None
+        return token_hash(morsel.value)[:16] if morsel and morsel.value else self.client_address[0]
+
+    def ask_assistant(self) -> None:
+        if not self.paired():
+            return self.need_pairing()
+        data = self.read_json()
+        if data is None:
+            return self.send_json({"ok": False, "error": "Bad request."}, 400)
+        self.close_connection = False
+        try:
+            answer = assistant.ask(self.device_key(), data.get("text", ""), HOSTNAME,
+                                   CONFIG / "assistant", new_chat=data.get("new") is True,
+                                   dry_run=DRY_RUN, log=log)
+        except assistant.AssistantError as err:
+            return self.send_json({"ok": False, "error": str(err)}, 400)
+        self.send_json({"ok": True, **answer})
 
     def upload_rom(self, query: str) -> None:
         """The file is the raw request body; the system and file name are in the URL.
@@ -1226,11 +1285,58 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({"ok": True, "message": message})
 
 
+class HubServer(ThreadingHTTPServer):
+    """http and https on the same port: a TLS hello starts with byte 0x16, plain HTTP never does.
+    One port means no new firewall rule. The TV (localhost) keeps using plain http."""
+    daemon_threads = True
+
+    def finish_request(self, request, client_address):
+        ctx = _tls_ctx
+        wrapped = None
+        if ctx is not None:
+            try:
+                request.settimeout(15)
+                first = request.recv(1, socket.MSG_PEEK)
+                if first == b"\x16":
+                    request = wrapped = ctx.wrap_socket(request, server_side=True)
+                request.settimeout(300)   # long enough for a Claude answer
+            except (OSError, ssl.SSLError) as err:
+                # Usually a phone that doesn't trust the certificate yet: it hangs up. Log others.
+                if "CERTIFICATE_UNKNOWN" not in str(err) and "EOF" not in str(err):
+                    log(f"https: handshake with {client_address[0]} failed: {err}")
+                return
+        try:
+            self.RequestHandlerClass(request, client_address, self)
+        finally:
+            if wrapped is not None:
+                try:
+                    wrapped.close()
+                except OSError:
+                    pass
+
+
+def keep_certificate_current() -> None:
+    """If the Pi's address changes (new router, DHCP), make a certificate for the new one."""
+    while True:
+        time.sleep(600)
+        try:
+            if _tls_ctx is not None and tlsutil.ensure_leaf(CONFIG / "tls", HOSTNAME, lan_ips()):
+                _tls_ctx.load_cert_chain(CONFIG / "tls" / "server.crt", CONFIG / "tls" / "server.key")
+                log("https: new address, new certificate loaded")
+        except (OSError, RuntimeError, ssl.SSLError, subprocess.TimeoutExpired) as err:
+            log(f"https: couldn't renew the certificate: {err}")
+
+
 def main() -> None:
+    global _tls_ctx
     current_pin()  # make one on first start
-    server = ThreadingHTTPServer((BIND, PORT), Handler)
-    server.daemon_threads = True
+    if os.environ.get("TVHUB_HTTPS", "1") != "0":
+        _tls_ctx = tlsutil.make_context(CONFIG, HOSTNAME, lan_ips(), log)
+        if _tls_ctx is not None:
+            threading.Thread(target=keep_certificate_current, daemon=True).start()
+    server = HubServer((BIND, PORT), Handler)
     log(f"TV Hub: remote http://{local_ip()}:{PORT}/  TV screen http://localhost:{PORT}/tv"
+        + (f"  app (https): https://{local_ip()}:{PORT}/" if _tls_ctx else "  (https off)")
         + ("  [DRY RUN: actions are only logged]" if DRY_RUN else ""))
     try:
         server.serve_forever()

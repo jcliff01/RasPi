@@ -44,10 +44,10 @@
   .switch input:checked::after { left: 28px; background: #fff; }
 
   /* tabs */
-  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border: 1px solid var(--line);
+  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border: 1px solid var(--line);
           border-radius: 14px; padding: 4px; gap: 4px; }
   .tabs button { border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-weight: 650;
-                 min-height: 44px; cursor: pointer; }
+                 font-size: 14px; min-height: 44px; cursor: pointer; padding: 0 2px; }
   .tabs button[aria-selected="true"] { background: var(--surface-2); color: var(--text); }
   .panel { display: grid; gap: 14px; }
 
@@ -177,6 +177,37 @@
   }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #toast.error { background: var(--bad); color: #000; }
+
+  /* talk to Claude */
+  .chat { display: flex; flex-direction: column; gap: 8px; min-height: 120px; max-height: 42vh; overflow-y: auto;
+          padding: 2px; -webkit-user-select: text; user-select: text; }
+  .chat:empty::before { content: attr(data-empty); color: var(--muted); font-size: 14px; text-align: center; margin: auto; padding: 20px; }
+  .bubble { max-width: 85%; padding: 9px 13px; border-radius: 16px; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bubble.me { align-self: flex-end; background: var(--accent); color: #0b1020; border-bottom-right-radius: 4px; }
+  .bubble.bot { align-self: flex-start; background: var(--surface-2); border-bottom-left-radius: 4px; }
+  .bubble.live { opacity: 0.7; font-style: italic; }
+  .bubble.err { color: var(--warn); }
+  .bubble.thinking::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(4) infinite; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+  .micwrap { display: grid; justify-items: center; gap: 8px; padding: 6px 0; }
+  .mic { width: 128px; height: 128px; border-radius: 50%; border: 0; background: var(--accent); color: #0b1020;
+         display: grid; place-items: center; cursor: pointer; touch-action: none; box-shadow: 0 6px 24px rgba(109, 140, 255, 0.25); }
+  .mic svg { width: 54px; height: 54px; }
+  .mic.listening { background: var(--bad); animation: pulse 1.2s ease-in-out infinite; }
+  .mic.thinking { background: var(--surface-2); color: var(--muted); }
+  .mic.off { background: var(--surface-2); color: var(--muted); box-shadow: none; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 107, 107, 0.5); } 50% { box-shadow: 0 0 0 18px rgba(255, 107, 107, 0); } }
+  .miclabel { color: var(--muted); font-size: 14px; text-align: center; min-height: 21px; }
+  .talkopts { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+  .talkopts .btn { min-height: 40px; padding: 4px 14px; }
+  .linkbtn { color: var(--accent); font-weight: 650; }
+
+  /* away from home */
+  .away { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: grid; place-items: center; padding: 24px; text-align: center; }
+  .away .box { max-width: 380px; display: grid; gap: 14px; justify-items: center; }
+  .away .icon { width: 84px; height: 84px; border-radius: 24px; background: var(--surface); display: grid; place-items: center; font-size: 40px; }
+  .away h1 { font-size: 22px; }
+  .away p { margin: 0; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -193,6 +224,16 @@
   <p class="note" id="pairNote"></p>
 </section>
 
+<!-- Shown when the Pi can't be reached: the app only works on the home network -->
+<section class="away hidden" id="away" role="alert">
+  <div class="box">
+    <div class="icon">🏠</div>
+    <h1 id="awayTitle">Not at home</h1>
+    <p id="awayText">The TV Remote only works on the home Wi-Fi.</p>
+    <button class="btn" type="button" id="awayRetry" style="min-width:160px">Try again</button>
+  </div>
+</section>
+
 <div class="wrap hidden" id="main">
   <header>
     <h1>TV Remote <small id="host">redcell03</small></h1>
@@ -203,6 +244,7 @@
 
   <nav class="tabs" role="tablist">
     <button type="button" role="tab" data-tab="apps" aria-selected="true">Apps</button>
+    <button type="button" role="tab" data-tab="talk" aria-selected="false">Talk</button>
     <button type="button" role="tab" data-tab="remote" aria-selected="false">Remote</button>
     <button type="button" role="tab" data-tab="touch" aria-selected="false">Touchpad</button>
     <button type="button" role="tab" data-tab="games" aria-selected="false">Games</button>
@@ -210,6 +252,12 @@
 
   <!-- Apps -->
   <div class="panel" id="tab-apps">
+    <section class="card hidden" id="setupCard">
+      <h2>Make it an app, and talk to it</h2>
+      <p class="hint" style="margin:0 0 10px">A one-time, two-minute setup on this phone turns the remote into a home-screen app
+        with a microphone button.</p>
+      <a class="btn primary" href="/setup" style="display:block;text-align:center;text-decoration:none;line-height:30px">Set up the app</a>
+    </section>
     <div class="apps" id="apps"></div>
     <div class="row">
       <button class="btn" id="closeAll" type="button">Close everything</button>
@@ -308,6 +356,26 @@
   </div>
 
   <!-- Games: upload and manage RetroArch game files (ROMs) -->
+  <!-- Talk: voice assistant (Claude Code on the Pi) -->
+  <div class="panel hidden" id="tab-talk">
+    <p class="note" id="talkNote"></p>
+    <div class="chat card" id="chat" data-empty="Ask anything, or tell the TV what to do: &quot;Play relaxing piano music on YouTube&quot;, &quot;Turn the volume down&quot;, &quot;What's the weather tomorrow?&quot;"></div>
+    <div class="micwrap">
+      <button class="mic" id="mic" type="button" aria-label="Talk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <div class="miclabel" id="micLabel">Tap and speak, or hold while you talk</div>
+    </div>
+    <form id="askForm" autocomplete="off">
+      <input id="askText" type="text" enterkeyhint="send" maxlength="1000" placeholder="Or type here…" aria-label="Message for Claude">
+      <button class="btn primary" type="submit">Send</button>
+    </form>
+    <div class="talkopts">
+      <label class="switch" style="gap:10px"><input type="checkbox" id="speakToggle" checked> Read replies aloud</label>
+      <button class="btn" type="button" id="newChat">New chat</button>
+    </div>
+  </div>
+
   <div class="panel hidden" id="tab-games">
     <section class="card">
       <h2>Add games</h2>
@@ -422,7 +490,7 @@ $("pairForm").addEventListener("submit", async (e) => {
 function showTab(name) {
   document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
   if (!$("tab-" + name)) name = "apps";
-  for (const t of ["apps", "remote", "touch", "games"]) $("tab-" + t).classList.toggle("hidden", t !== name);
+  for (const t of ["apps", "talk", "remote", "touch", "games"]) $("tab-" + t).classList.toggle("hidden", t !== name);
   localStorage.setItem("tvhub-tab", name);
   if (name === "games") setTimeout(loadRoms);  // after the page's script has finished loading
 }
@@ -624,9 +692,30 @@ function formatUptime(s) {
   return d ? d + "d " + h + "h" : h ? h + "h " + m + "m" : m + "m";
 }
 
+let everConnected = false, failures = 0, assistantInfo = null;
+
+function showAway(on) {
+  if (on) {
+    const net = navigator.connection && navigator.connection.type;
+    if (net === "cellular") {
+      $("awayTitle").textContent = "You're on mobile data";
+      $("awayText").textContent = "The TV Remote only works on the home Wi-Fi. Turn on Wi-Fi at home and try again.";
+    } else {
+      $("awayTitle").textContent = "Can't find the TV computer";
+      $("awayText").textContent = "The TV Remote only works on the home Wi-Fi. If you're at home, check that this phone is on the home Wi-Fi and the Pi is switched on.";
+    }
+  }
+  $("away").classList.toggle("hidden", !on);
+}
+$("awayRetry").addEventListener("click", () => { $("awayRetry").textContent = "Checking…"; refresh().then(() => { $("awayRetry").textContent = "Try again"; }); });
+
 async function refresh() {
   try {
-    const res = await fetch("/api/status", { cache: "no-store", credentials: "same-origin" });
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch("/api/status", { cache: "no-store", credentials: "same-origin", signal: ctrl.signal });
+    clearTimeout(timer);
+    failures = 0; everConnected = true; showAway(false);
     if (res.status === 401) {
       const d = await res.json().catch(() => ({}));
       if (d.host) $("pairHost").textContent = d.host;
@@ -640,6 +729,8 @@ async function refresh() {
     updateApps(s.apps);
     updateVolume(s.volume);
     updateInput(s.input);
+    assistantInfo = s.assistant || null;
+    updateTalk();
     $("host").textContent = s.host;
     $("dryRun").style.display = s.dry_run ? "block" : "none";
     showPinMode(s.pin_off_until || 0);
@@ -655,6 +746,8 @@ async function refresh() {
     $("conn").textContent = "Connected";
     $("conn").className = "pill ok";
   } catch (err) {
+    failures++;
+    if (failures >= (everConnected ? 2 : 1)) showAway(true);
     if (paired === null) showPairing(false);
     $("conn").textContent = "Can't reach the Pi";
     $("conn").className = "pill bad";
@@ -893,6 +986,176 @@ $("romUpload").addEventListener("click", async () => {
   else if (added) toast(added === 1 ? "Game added" : added + " games added");
   loadRoms();
 });
+
+// ---------- talk to Claude ----------
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const isTV = ["localhost", "127.0.0.1"].includes(location.hostname);
+const canListen = !!Recognition && window.isSecureContext;
+const talk = { rec: null, listening: false, busy: false, downAt: 0, heard: "", live: null, newChat: false };
+let speakOn = localStorage.getItem("tvhub-speak") !== "0";
+$("speakToggle").checked = speakOn;
+$("speakToggle").addEventListener("change", () => {
+  speakOn = $("speakToggle").checked;
+  localStorage.setItem("tvhub-speak", speakOn ? "1" : "0");
+  if (!speakOn && window.speechSynthesis) speechSynthesis.cancel();
+});
+if (location.protocol === "http:" && !isTV) $("setupCard").classList.remove("hidden");
+
+function addBubble(who, text, extra) {
+  const el = document.createElement("div");
+  el.className = "bubble " + who + (extra ? " " + extra : "");
+  el.textContent = text;
+  $("chat").appendChild(el);
+  while ($("chat").children.length > 40) $("chat").firstChild.remove();
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return el;
+}
+
+function say(text) {
+  if (!speakOn || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = navigator.language || "en-US";
+  speechSynthesis.speak(u);
+}
+
+function setMic(state, label) {
+  $("mic").className = "mic" + (state === "idle" ? "" : " " + state);
+  $("micLabel").textContent = label;
+}
+
+function updateTalk() {
+  let note = "";
+  if (assistantInfo && !assistantInfo.available) note = assistantInfo.reason || "The assistant isn't available on the Pi.";
+  $("talkNote").textContent = note;
+  if (talk.listening || talk.busy) return;
+  if (!canListen) {
+    setMic("off", window.isSecureContext ? "This browser can't listen. Type, or use your keyboard's 🎤"
+                                         : "The mic needs the one-time app setup (Apps tab)");
+  } else {
+    setMic("idle", "Tap and speak, or hold while you talk");
+  }
+}
+
+// Quick commands run straight away, without asking Claude.
+const APP_WORDS = { "stremio": "stremio", "youtube music": "ytmusic", "youtube": "youtube", "spotify": "spotify",
+                    "retroarch": "retroarch", "retro arch": "retroarch", "games": "retroarch" };
+function quick(raw) {
+  const t = raw.toLowerCase().replace(/[.,!?]/g, "").replace(/^(hey claude|claude|ok|okay|please)\s+/, "")
+    .replace(/\s+please$/, "").trim();
+  if (/^(pause|play|resume|stop|pause it|play it|stop it|pause the (video|music|song))$/.test(t))
+    return ["/api/media", { action: "play-pause" }, "OK"];
+  if (/^(next|skip|skip it|next (song|video|track))$/.test(t)) return ["/api/media", { action: "next" }, "Skipping"];
+  if (/^(previous|previous (song|video|track)|go back a (song|track))$/.test(t)) return ["/api/media", { action: "previous" }, "Going back"];
+  if (/^(volume up|louder|turn it up|turn the volume up)$/.test(t)) return ["/api/volume", { action: "up" }, "Louder"];
+  if (/^(volume down|quieter|softer|turn it down|turn the volume down)$/.test(t)) return ["/api/volume", { action: "down" }, "Quieter"];
+  if (/^(mute|unmute|mute the tv|unmute the tv)$/.test(t)) return ["/api/volume", { action: "mute" }, "OK"];
+  if (/^(close everything|close all|close all apps)$/.test(t)) return ["/api/close", { app: "all" }, "Closed everything"];
+  const m = t.match(/^(open|start|launch|go to|put on) (stremio|youtube music|youtube|spotify|retroarch|retro arch|games)$/);
+  if (m) return ["/api/launch", { app: APP_WORDS[m[2]] }, "Opening " + m[2]];
+  return null;
+}
+
+async function send(text) {
+  text = (text || "").trim();
+  if (!text || talk.busy) return;
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  addBubble("me", text);
+  const q = quick(text);
+  if (q) {
+    try { await api(q[0], q[1]); addBubble("bot", q[2]); say(q[2]); refresh(); }
+    catch (err) { if (!(err instanceof NeedPairing)) addBubble("bot", err.message, "err"); }
+    return;
+  }
+  talk.busy = true;
+  setMic("thinking", "Claude is thinking…");
+  const reply = addBubble("bot", "Thinking", "thinking");
+  try {
+    const res = await api("/api/assistant", { text, new: talk.newChat });
+    talk.newChat = false;
+    reply.className = "bubble bot";
+    reply.textContent = res.reply;
+    say(res.reply);
+  } catch (err) {
+    reply.className = "bubble bot err";
+    reply.textContent = err instanceof NeedPairing ? "Enter the PIN first." : err.message;
+  }
+  talk.busy = false;
+  $("chat").scrollTop = $("chat").scrollHeight;
+  updateTalk();
+  refresh();
+}
+
+function startListening() {
+  const rec = new Recognition();
+  rec.lang = navigator.language || "en-US";
+  rec.interimResults = true;
+  rec.continuous = false;          // stops by itself when you pause
+  rec.maxAlternatives = 1;
+  talk.rec = rec; talk.listening = true; talk.heard = "";
+  talk.live = addBubble("me", "…", "live");
+  setMic("listening", "Listening… (tap to stop)");
+  rec.onresult = (e) => {
+    let text = "";
+    for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
+    talk.heard = text;
+    talk.live.textContent = text || "…";
+  };
+  rec.onerror = (e) => {
+    const why = { "not-allowed": "Allow the microphone for this app (tap the lock or ⓘ next to the address, or in Android Settings > Apps).",
+                  "service-not-allowed": "Allow the microphone for this app in Android Settings > Apps.",
+                  "no-speech": "I didn't hear anything. Try again.",
+                  "audio-capture": "No microphone found.",
+                  "network": "Speech recognition needs an internet connection." }[e.error];
+    if (why) toast(why, e.error !== "no-speech");
+  };
+  rec.onend = () => {
+    talk.listening = false; talk.rec = null;
+    if (talk.live) { talk.live.remove(); talk.live = null; }
+    updateTalk();
+    if (talk.heard.trim()) send(talk.heard);
+  };
+  try { rec.start(); } catch (err) { rec.onend(); }
+}
+
+$("mic").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  if (talk.busy) return;
+  if (!canListen) {
+    toast(window.isSecureContext ? "Use the 🎤 on your keyboard in the box below." : "Do the one-time app setup on the Apps tab first.");
+    $("askText").focus();
+    return;
+  }
+  buzz(20);
+  if (talk.listening) { talk.rec.stop(); return; }
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  talk.downAt = performance.now();
+  startListening();
+});
+$("mic").addEventListener("pointerup", () => {
+  // Held down while talking: letting go means "I'm done".
+  if (talk.listening && performance.now() - talk.downAt > 600) talk.rec.stop();
+});
+$("mic").addEventListener("contextmenu", (e) => e.preventDefault());
+$("askForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("askText").value;
+  $("askText").value = "";
+  $("askText").blur();
+  send(text);
+});
+$("newChat").addEventListener("click", () => {
+  $("chat").replaceChildren();
+  talk.newChat = true;
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  toast("New chat");
+});
+updateTalk();
+
+// Works offline as an installed app (only possible on https).
+if (window.isSecureContext && "serviceWorker" in navigator && !isTV) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
 
 refresh();
 setInterval(() => { if (!document.hidden && paired !== false) { refresh(); refreshDiag(); } }, 4000);
