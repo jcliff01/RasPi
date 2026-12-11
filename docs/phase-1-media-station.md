@@ -228,6 +228,17 @@ If a test press fails: check `echo $XDG_RUNTIME_DIR; ls /run/user/$(id -u)/` sho
 (or `wayland-1`), that Jake sees the desktop on the TV, and `journalctl --user -u tv-hub -n 30`.
 Don't switch to X11 to fix it without asking Jake.
 
+**Sofa mode** (Apps tab: Normal / Big / Bigger, or `python3 webui/tvctl.py sofa big`): makes
+everything on the TV bigger, not only the home screen: desktop, menus, Brave, Stremio, RetroArch.
+It changes the screen's scale with `wlr-randr` (the tool Raspberry Pi OS's Screen Configuration
+uses; 70-phone-remote.sh installs it if missing). Big makes a 1080p screen act like 1280 wide
+(scale 1.5), Bigger like 960 wide (scale 2); a 4K TV gets the same look. The choice is saved in
+`~/.config/tv-hub/sofa.json` and the hub puts it back within 15 seconds after a reboot, TV re-plug
+or desktop restart. Normal puts back the scale the screen had before. It never edits the desktop's
+saved display settings (kanshi), so if it ever misbehaves, tapping Normal or
+`wlr-randr --output HDMI-A-1 --scale 1` undoes it at once. Apps that run through XWayland (older
+ones) grow too, but look a little softer.
+
 Known limits: the page is plain `http` on the home network, so Chrome opens the home-screen icon
 in a normal tab (with the address bar) rather than as a full app; that's fine. Keys go to
 whichever window is in front on the TV. Stremio's own "back" is Exit (Esc); in YouTube, Back goes

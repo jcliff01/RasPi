@@ -66,6 +66,7 @@ Controlling the TV: run `python3 {TVCTL} <command>` with Bash. Commands:
   key <up|down|left|right|ok|esc|back|backspace|space|tab|fullscreen|home|end|pageup|pagedown>
   type "<text>" [--enter] | link <YouTube, YouTube Music or Spotify URL>
   search-youtube "<words>" | home <show|hide>
+  sofa <off|big|bigger>   (sofa mode: bigger writing on the whole TV; "can't read it" means big)
 Run `status` first when you need to know what's open. "YouTube Music" is ytmusic. To play a
 song or video, search-youtube or open a link. Do what was asked, then say briefly what you did.
 

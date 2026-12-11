@@ -9,8 +9,15 @@
   :root {
     --bg: #0c0e13; --surface: #161a22; --surface-2: #1e232d; --text: #f3f5f9; --muted: #9aa3b4;
     --ok: #3ddc84; --warn: #ffb547; --focus: #ffffff;
-    font-size: clamp(12px, 1.05vw, 28px);
+    /* --sofa: sofa mode's "how much bigger" (1, 1.5 or 2). The page sizes itself to the
+       screen, so the desktop's bigger scale alone wouldn't make its writing grow. */
+    --sofa: 1;
+    font-size: clamp(12px, calc(1.05vw * var(--sofa)), calc(28px * var(--sofa)));
   }
+  /* Sofa mode: keep app names and badges inside their tiles at the biggest size. */
+  html.sofa .tile .blurb { display: none; }
+  html.sofa .tile .name { font-size: min(1.7rem, 2.6vw); }
+  html.sofa .chip { font-size: min(0.95rem, 1.25vw); }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   body {
@@ -266,6 +273,9 @@ async function refresh() {
     if (!Object.keys(tiles).length) buildTiles(s.apps);
     updateTiles(s.apps);
     $("dryRun").style.display = s.dry_run ? "block" : "none";
+    const sofa = (s.sofa && s.sofa.factor) || 1;
+    document.documentElement.style.setProperty("--sofa", sofa);
+    document.documentElement.classList.toggle("sofa", sofa > 1);
     const remote = $("remote");
     remote.textContent = "Use your phone as a remote: ";
     const strong = document.createElement("strong");
