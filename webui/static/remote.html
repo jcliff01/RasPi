@@ -44,11 +44,28 @@
   .switch input:checked::after { left: 28px; background: #fff; }
 
   /* tabs */
-  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border: 1px solid var(--line);
+  .tabs { display: grid; grid-template-columns: repeat(6, 1fr); background: var(--surface); border: 1px solid var(--line);
           border-radius: 14px; padding: 4px; gap: 4px; }
   .tabs button { border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-weight: 650;
                  font-size: 14px; min-height: 44px; cursor: pointer; padding: 0 2px; }
   .tabs button[aria-selected="true"] { background: var(--surface-2); color: var(--text); }
+  @media (max-width: 520px) { .tabs { grid-template-columns: repeat(3, 1fr); } .tabs button { font-size: 15px; } }
+  body.typing .volbar { display: none; }   /* the phone's keyboard is up: give the space to the page */
+
+  /* keyboard tab */
+  .livekeys { font-size: 20px; min-height: 64px; }
+  .keygrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .keygrid .btn { min-height: 48px; padding: 6px 4px; font-size: 15px; }
+  .keygrid .btn small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
+  .dictate { display: flex; align-items: center; gap: 14px; }
+  .dictate .mic { width: 84px; height: 84px; flex: none; }
+  .dictate .mic svg { width: 38px; height: 38px; }
+  .dictate .txt { display: grid; gap: 4px; }
+  .dictate .txt b { font-size: 16px; }
+  .opts { display: grid; gap: 8px; margin-top: 12px; color: var(--muted); font-size: 14px; }
+  .opts label { display: flex; align-items: center; gap: 10px; }
+  .opts input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: var(--accent); }
+  .todaypin { font-size: 28px; font-weight: 800; letter-spacing: 0.15em; font-variant-numeric: tabular-nums; }
   .panel { display: grid; gap: 14px; }
 
   /* apps */
@@ -215,7 +232,8 @@
 <!-- Shown until this phone has entered the PIN once -->
 <section class="pairing hidden" id="pairing">
   <h1>TV Remote <small id="pairHost">redcell03</small></h1>
-  <p>Enter the 6-digit PIN shown at the bottom of the TV's home screen. You only do this once on each phone.</p>
+  <p>Enter today's 6-digit PIN. It's at the bottom of the TV's home screen, and on any phone that's
+    already set up (Apps tab, under Phone PIN). You only do this once on each phone.</p>
   <form id="pairForm" autocomplete="off" style="grid-template-columns: 1fr">
     <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="••••••" aria-label="PIN">
     <input id="devName" type="text" maxlength="40" placeholder="Whose phone? (e.g. Mom)" aria-label="Whose phone">
@@ -246,7 +264,8 @@
     <button type="button" role="tab" data-tab="apps" aria-selected="true">Apps</button>
     <button type="button" role="tab" data-tab="talk" aria-selected="false">Talk</button>
     <button type="button" role="tab" data-tab="remote" aria-selected="false">Remote</button>
-    <button type="button" role="tab" data-tab="touch" aria-selected="false">Touchpad</button>
+    <button type="button" role="tab" data-tab="touch" aria-selected="false">Mouse</button>
+    <button type="button" role="tab" data-tab="keys" aria-selected="false">Keyboard</button>
     <button type="button" role="tab" data-tab="games" aria-selected="false">Games</button>
   </nav>
 
@@ -273,6 +292,11 @@
     </section>
     <section class="card">
       <h2>Phone PIN</h2>
+      <div id="todayPinBox" class="hidden" style="margin-bottom:12px">
+        <div class="hint" style="margin:0">Today's PIN for adding a new phone:</div>
+        <div class="todaypin" id="todayPin">––––––</div>
+        <div class="hint" style="margin:0" id="todayPinNote">A new PIN every day at 4 AM. Phones already set up stay set up.</div>
+      </div>
       <label class="switch"><span>Ask new phones for the PIN</span>
         <input type="checkbox" id="pinSwitch" role="switch" checked aria-label="Ask new phones for the PIN"></label>
       <p class="hint" id="pinHint">On: only phones that entered the PIN can use the remote.</p>
@@ -329,19 +353,7 @@
       <button class="btn" type="button" data-key="esc">Exit (Esc)</button>
       <button class="btn" type="button" data-key="fullscreen">Full screen</button>
     </div>
-    <section class="card">
-      <h2>Type on the TV</h2>
-      <form id="typeForm" autocomplete="off">
-        <input id="typeText" type="text" enterkeyhint="search" maxlength="300" placeholder="Search words, names…" aria-label="Text to type on the TV">
-        <button class="btn primary" type="submit">Send</button>
-      </form>
-      <div class="row3" style="margin-top:10px">
-        <button class="btn" type="button" data-key="backspace" data-repeat>⌫ Delete</button>
-        <button class="btn" type="button" data-key="space">Space</button>
-        <button class="btn" type="button" data-key="ok">Enter</button>
-      </div>
-      <p class="hint">Click a search box on the TV first (Touchpad tab), then type here. Send also presses Enter.</p>
-    </section>
+    <button class="btn" type="button" data-goto="keys">⌨ Keyboard and dictation</button>
   </div>
 
   <!-- Touchpad -->
@@ -355,7 +367,6 @@
     <label class="sens">Speed <input id="sens" type="range" min="1" max="5" step="0.25" value="2.5"></label>
   </div>
 
-  <!-- Games: upload and manage RetroArch game files (ROMs) -->
   <!-- Talk: voice assistant (Claude Code on the Pi) -->
   <div class="panel hidden" id="tab-talk">
     <p class="note" id="talkNote"></p>
@@ -374,6 +385,85 @@
       <label class="switch" style="gap:10px"><input type="checkbox" id="speakToggle" checked> Read replies aloud</label>
       <button class="btn" type="button" id="newChat">New chat</button>
     </div>
+  </div>
+
+  <!-- Keyboard: live typing, dictation, special keys -->
+  <div class="panel hidden" id="tab-keys">
+    <p class="note input-note"></p>
+    <section class="card">
+      <h2>Type on the TV</h2>
+      <p class="hint" style="margin:0 0 8px">Tap the box below and type:</p>
+      <input id="liveKeys" class="livekeys" type="text" autocomplete="off" autocorrect="off" autocapitalize="off"
+             spellcheck="false" enterkeyhint="enter" placeholder="Tap here and type" aria-label="Type straight onto the TV">
+      <p class="hint">Every letter goes straight to the TV, like a keyboard plugged into it, into whatever is
+        selected there (pick a search box first with the arrows or the Mouse tab). Your phone keyboard's
+        🎤 works here too.</p>
+      <div class="row3" style="margin-top:10px">
+        <button class="btn" type="button" data-key="backspace" data-repeat>⌫ Delete</button>
+        <button class="btn" type="button" data-key="space">Space</button>
+        <button class="btn primary" type="button" data-key="ok">Enter ⏎</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Dictate</h2>
+      <div class="dictate">
+        <button class="mic" id="dictMic" type="button" aria-label="Dictate">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <div class="txt"><b id="dictTitle">Tap and speak</b><span class="hint" style="margin:0" id="dictLabel">What you say is typed on the TV.</span></div>
+      </div>
+      <div class="opts">
+        <label><input type="checkbox" id="dictKeep" checked> Keep listening until I tap again</label>
+        <label><input type="checkbox" id="dictEnter"> Press Enter after each sentence (search)</label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Special keys</h2>
+      <div class="keygrid">
+        <button class="btn" type="button" data-key="esc">Esc</button>
+        <button class="btn" type="button" data-key="tab">Tab</button>
+        <button class="btn" type="button" data-key="shift-tab">⇧ Tab</button>
+        <button class="btn" type="button" data-key="delete" data-repeat>Del</button>
+        <button class="btn" type="button" data-key="left" data-repeat aria-label="Left">←</button>
+        <button class="btn" type="button" data-key="up" data-repeat aria-label="Up">↑</button>
+        <button class="btn" type="button" data-key="down" data-repeat aria-label="Down">↓</button>
+        <button class="btn" type="button" data-key="right" data-repeat aria-label="Right">→</button>
+        <button class="btn" type="button" data-key="home">Home</button>
+        <button class="btn" type="button" data-key="end">End</button>
+        <button class="btn" type="button" data-key="pageup" data-repeat>PgUp</button>
+        <button class="btn" type="button" data-key="pagedown" data-repeat>PgDn</button>
+        <button class="btn" type="button" data-key="f1">F1<small>game menu</small></button>
+        <button class="btn" type="button" data-key="f5">F5<small>reload</small></button>
+        <button class="btn" type="button" data-key="f11">F11<small>full screen</small></button>
+        <button class="btn" type="button" data-key="back">Back<small>page</small></button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Shortcuts</h2>
+      <div class="keygrid">
+        <button class="btn" type="button" data-key="select-all">Select all<small>Ctrl A</small></button>
+        <button class="btn" type="button" data-key="copy">Copy<small>Ctrl C</small></button>
+        <button class="btn" type="button" data-key="paste">Paste<small>Ctrl V</small></button>
+        <button class="btn" type="button" data-key="cut">Cut<small>Ctrl X</small></button>
+        <button class="btn" type="button" data-key="undo">Undo<small>Ctrl Z</small></button>
+        <button class="btn" type="button" data-key="find">Find<small>Ctrl F</small></button>
+        <button class="btn" type="button" data-key="address">Address<small>Ctrl L</small></button>
+        <button class="btn" type="button" data-key="switch-app">Switch<small>Alt Tab</small></button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Or write it here first</h2>
+      <form id="typeForm" autocomplete="off">
+        <input id="typeText" type="text" enterkeyhint="send" maxlength="300" placeholder="Search words, names…" aria-label="Text to type on the TV">
+        <button class="btn primary" type="submit">Send</button>
+      </form>
+      <label class="opts" style="margin-top:8px"><span style="display:flex;gap:10px;align-items:center">
+        <input type="checkbox" id="typeEnter" checked> Press Enter after sending</span></label>
+    </section>
   </div>
 
   <div class="panel hidden" id="tab-games">
@@ -417,6 +507,7 @@ const $ = (id) => document.getElementById(id);
 const cards = {};
 let homeOpen = false;
 let paired = null;   // unknown until the first status answer
+const dict = { on: false, rec: null, heardAt: 0 };   // dictation (Keyboard tab)
 
 function buzz(ms) { if (navigator.vibrate) navigator.vibrate(ms || 12); }
 
@@ -490,11 +581,17 @@ $("pairForm").addEventListener("submit", async (e) => {
 function showTab(name) {
   document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
   if (!$("tab-" + name)) name = "apps";
-  for (const t of ["apps", "talk", "remote", "touch", "games"]) $("tab-" + t).classList.toggle("hidden", t !== name);
+  for (const t of ["apps", "talk", "remote", "touch", "keys", "games"]) $("tab-" + t).classList.toggle("hidden", t !== name);
   localStorage.setItem("tvhub-tab", name);
+  if (name !== "keys" && dict.on) dictStop();
   if (name === "games") setTimeout(loadRoms);  // after the page's script has finished loading
 }
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => { showTab(b.dataset.goto); scrollTo(0, 0); }));
+// Hide the volume bar while the phone's keyboard is up, so it doesn't cover what you type.
+document.addEventListener("focusin", (e) => { if (e.target.matches("input[type=text], input:not([type]), select")) document.body.classList.add("typing"); });
+document.addEventListener("focusout", () => document.body.classList.remove("typing"));
+document.addEventListener("visibilitychange", () => { if (document.hidden && dict.on) dictStop(); });
 showTab(location.hash.slice(1) || localStorage.getItem("tvhub-tab") || "apps");
 
 // ---------- apps ----------
@@ -541,22 +638,31 @@ document.querySelectorAll("[data-power]").forEach((b) => b.addEventListener("cli
 
 // ---------- press-and-hold buttons (arrows, delete, volume) ----------
 function holdable(el, fire) {
-  let timer = null;
+  // Buttons you can hold (arrows, delete, volume) act as soon as they're touched and repeat.
+  // All others act on a normal tap, so scrolling the page past them never presses them.
+  const repeats = el.hasAttribute("data-repeat");
+  let timer = null, startY = 0;
   const stop = () => { clearTimeout(timer); timer = null; el.classList.remove("pressed"); };
   el.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
     if (el.disabled) return;
+    if (!repeats) return;
+    e.preventDefault();
+    startY = e.clientY;
     el.classList.add("pressed");
     buzz();
     fire();
-    if (el.hasAttribute("data-repeat")) {
-      const again = (delay) => { timer = setTimeout(() => { fire(); again(140); }, delay); };
-      again(450);
-    }
+    const again = (delay) => { timer = setTimeout(() => { fire(); again(140); }, delay); };
+    again(450);
   });
+  el.addEventListener("pointermove", (e) => { if (timer && Math.abs(e.clientY - startY) > 24) stop(); });
   for (const ev of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(ev, stop);
   el.addEventListener("contextmenu", (e) => e.preventDefault());
-  el.addEventListener("click", (e) => e.preventDefault());
+  el.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (repeats || el.disabled) return;
+    buzz();
+    fire();
+  });
 }
 
 // One key at a time, in order; a short queue so held arrows don't pile up on a slow network.
@@ -583,8 +689,131 @@ document.querySelectorAll("[data-click]").forEach((b) => holdable(b, () => act("
 $("typeForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const text = $("typeText").value;
-  act("/api/text", { text, enter: true }).then((ok) => { if (ok) $("typeText").value = ""; });
+  act("/api/text", { text, enter: $("typeEnter").checked }).then((ok) => { if (ok) $("typeText").value = ""; });
 });
+$("typeEnter").checked = localStorage.getItem("tvhub-typeenter") !== "0";
+$("typeEnter").addEventListener("change", () => localStorage.setItem("tvhub-typeenter", $("typeEnter").checked ? "1" : "0"));
+
+// ---------- live keyboard: each letter goes to the TV as you type ----------
+// Phone keyboards don't report single key presses reliably, so compare the box before and after
+// each change: new letters are typed, removed ones become Backspace. The box always starts with an
+// invisible character so Backspace works even when it looks empty.
+const SENTINEL = "\u200b";
+const live = $("liveKeys");
+let liveSent = SENTINEL;
+const liveQueue = [];
+let liveBusy = false;
+function liveReset() { live.value = SENTINEL; liveSent = SENTINEL; }
+liveReset();
+
+function liveSend(item) {
+  const last = liveQueue[liveQueue.length - 1];
+  if (last && item.text && last.text != null) last.text += item.text;            // join letters typed quickly
+  else if (last && item.back && last.back) last.back += item.back;
+  else liveQueue.push(item);
+  pumpLive();
+}
+async function pumpLive() {
+  if (liveBusy) return;
+  liveBusy = true;
+  while (liveQueue.length) {
+    const it = liveQueue.shift();
+    try {
+      if (it.back) await api("/api/key", { key: "backspace", times: Math.min(60, it.back) });
+      else if (it.key) await api("/api/key", { key: it.key });
+      else await api("/api/text", { text: it.text, live: true });
+    } catch (err) {
+      if (!(err instanceof NeedPairing)) toast(err.message, true);
+      liveQueue.length = 0;
+    }
+  }
+  liveBusy = false;
+}
+live.addEventListener("input", () => {
+  let now = live.value;
+  if (!now.startsWith(SENTINEL)) now = SENTINEL + now.replace(SENTINEL, "") ;
+  let i = 0;
+  while (i < liveSent.length && i < now.length && liveSent[i] === now[i]) i++;
+  let back = liveSent.length - i;
+  const add = now.slice(i).replaceAll(SENTINEL, "");
+  if (!live.value.startsWith(SENTINEL)) { back = Math.max(back, 1); }   // deleted the invisible start
+  if (back) liveSend({ back });
+  if (add) liveSend({ text: add });
+  if (!live.value.startsWith(SENTINEL) || live.value.length > 120) liveReset();
+  else liveSent = now;
+});
+live.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    liveSend({ key: "ok" });
+    liveReset();
+  }
+});
+
+// ---------- dictation: speech typed on the TV ----------
+const DICT_IDLE_MS = 30000;   // "keep listening" stops after 30 seconds of silence
+function dictStop() { dict.on = false; if (dict.rec) { try { dict.rec.stop(); } catch (e) { /* already stopped */ } } dictUI(); }
+function dictUI() {
+  const can = !!(window.SpeechRecognition || window.webkitSpeechRecognition) && window.isSecureContext;
+  $("dictMic").className = "mic" + (dict.on ? " listening" : can ? "" : " off");
+  $("dictTitle").textContent = dict.on ? "Listening… tap to stop" : can ? "Tap and speak" : "Dictation needs the app setup";
+  $("dictLabel").textContent = can ? "What you say is typed on the TV."
+    : "Do the one-time setup on the Apps tab, or use the 🎤 on your phone's keyboard in the box above.";
+}
+function dictListen() {
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const rec = new R();
+  rec.lang = navigator.language || "en-US";
+  rec.interimResults = false;
+  rec.continuous = false;
+  dict.rec = rec;
+  rec.onresult = (e) => {
+    let text = "";
+    for (let i = 0; i < e.results.length; i++) if (e.results[i].isFinal) text += e.results[i][0].transcript;
+    text = text.trim();
+    if (!text) return;
+    dict.heardAt = Date.now();
+    $("dictLabel").textContent = "Typed: " + text;
+    liveSend({ text: text + ($("dictEnter").checked ? "" : " ") });
+    if ($("dictEnter").checked) liveSend({ key: "ok" });
+  };
+  rec.onerror = (e) => {
+    if (e.error === "no-speech" || e.error === "aborted") return;
+    const why = { "not-allowed": "Allow the microphone for this app first.", "service-not-allowed": "Allow the microphone for this app first.",
+                  "network": "Dictation needs an internet connection." }[e.error] || "Dictation stopped (" + e.error + ").";
+    toast(why, true);
+    dict.on = false;
+  };
+  rec.onend = () => {
+    dict.rec = null;
+    const idle = Date.now() - dict.heardAt > DICT_IDLE_MS;
+    if (dict.on && $("dictKeep").checked && !idle && !document.hidden) {
+      try { dictListen(); return; } catch (err) { /* fall through */ }
+    }
+    if (dict.on && idle) toast("Dictation stopped: nothing heard for a while");
+    dict.on = false;
+    dictUI();
+  };
+  rec.start();
+}
+$("dictMic").addEventListener("click", () => {
+  if (!(window.SpeechRecognition || window.webkitSpeechRecognition) || !window.isSecureContext) {
+    toast(window.isSecureContext ? "Use the 🎤 on your phone's keyboard in the box above." : "Do the one-time app setup on the Apps tab first.");
+    return;
+  }
+  buzz(20);
+  if (dict.on) { dictStop(); return; }
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  dict.on = true;
+  dict.heardAt = Date.now();
+  dictUI();
+  try { dictListen(); } catch (err) { dict.on = false; dictUI(); toast("Couldn't start the microphone.", true); }
+});
+for (const id of ["dictKeep", "dictEnter"]) {
+  $(id).checked = localStorage.getItem("tvhub-" + id) != null ? localStorage.getItem("tvhub-" + id) === "1" : $(id).checked;
+  $(id).addEventListener("change", () => localStorage.setItem("tvhub-" + id, $(id).checked ? "1" : "0"));
+}
+dictUI();
 
 // ---------- touchpad ----------
 const pad = $("pad");
@@ -682,7 +911,7 @@ function updateInput(i) {
   if (!i || !i.available) {
     msg = i && i.backend === "none"
       ? "The Pi's desktop isn't running, so the remote can't press keys yet."
-      : "Arrows, touchpad and typing aren't set up on the Pi yet (step 1.14).";
+      : "Arrows, mouse and typing aren't set up on the Pi yet (step 1.14).";
   }
   document.querySelectorAll(".input-note").forEach((n) => { n.textContent = msg; });
 }
@@ -734,6 +963,8 @@ async function refresh() {
     $("host").textContent = s.host;
     $("dryRun").style.display = s.dry_run ? "block" : "none";
     showPinMode(s.pin_off_until || 0);
+    $("todayPinBox").classList.toggle("hidden", !s.pin);
+    if (s.pin) $("todayPin").textContent = s.pin;
     homeOpen = s.home_screen.open;
     $("homeBtn").textContent = homeOpen ? "Hide home screen" : "Show home screen";
     $("homeBtn").disabled = !s.home_screen.available;

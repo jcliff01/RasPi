@@ -44,7 +44,9 @@ export XDG_RUNTIME_DIR="$RUNTIME"
 if [ "$SESSION" = wayland ]; then
   export WAYLAND_DISPLAY="$WL"
   # Harmless test presses: Shift on its own, and nudge the mouse 1 pixel right and back.
-  wtype -k Shift_L || die "The desktop refused the virtual keyboard (wtype). See docs/phase-1-media-station.md 1.14."
+  python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import vkbd; vkbd.VirtualKeyboard(sys.argv[2], sys.argv[3]).press("Shift_L")' \
+      "$REPO/webui" "$RUNTIME" "$WL" \
+    || die "The desktop refused the virtual keyboard (webui/vkbd.py). See docs/phase-1-media-station.md 1.14."
   wlrctl pointer move 1 0 && wlrctl pointer move -1 0 \
     || die "The desktop refused the virtual mouse (wlrctl). See docs/phase-1-media-station.md 1.14."
 else

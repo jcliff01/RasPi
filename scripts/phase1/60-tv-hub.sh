@@ -5,7 +5,8 @@
 #   bash scripts/phase1/60-tv-hub.sh --kiosk     also show the home screen on the TV at every login
 #   bash scripts/phase1/60-tv-hub.sh --no-kiosk  stop showing it at login
 #   bash scripts/phase1/60-tv-hub.sh --remove    stop and remove the service, menu item and login item
-#   bash scripts/phase1/60-tv-hub.sh --pin       show the PIN phones use to pair (also on the TV home screen)
+#   bash scripts/phase1/60-tv-hub.sh --pin       show today's PIN for pairing a new phone (also on the TV home screen;
+#                                                it changes every day at 4 AM, phones already paired stay paired)
 #   bash scripts/phase1/60-tv-hub.sh --new-pin   make a new PIN and unpair every phone
 #   bash scripts/phase1/60-tv-hub.sh --pin-off   testing: no PIN needed on the home network (back on after 24 h)
 #   bash scripts/phase1/60-tv-hub.sh --pin-on    need the PIN again now
@@ -37,7 +38,10 @@ fi
 if [ "$MODE" = "--pin" ]; then
   [ -s "$PIN_FILE" ] || die "No PIN yet: install the hub first (bash $0)"
   N=$(python3 -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))))' "$DEVICES" 2>/dev/null || echo 0)
-  ok "Phone pairing PIN: $(cat "$PIN_FILE")   ($N phone(s) paired)"
+  # Ask the running hub (it changes the PIN every day at 4 AM); the file is the fallback.
+  P=$(curl -fsS --max-time 3 "http://127.0.0.1:8080/api/status" 2>/dev/null \
+      | python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("pin", ""))' 2>/dev/null || true)
+  ok "Today's phone pairing PIN: ${P:-$(cat "$PIN_FILE")}   ($N phone(s) paired; a new PIN every day at 4 AM, paired phones stay paired)"
   exit 0
 fi
 

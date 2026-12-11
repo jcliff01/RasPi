@@ -55,10 +55,12 @@ an app. **Go to desktop** closes the home screen.
 
 **On your phone or PC:** open the address shown at the bottom of the TV home screen, e.g.
 `http://192.168.1.x:8080` (on the PC, `http://redcell03:8080` also works). The first time, type the
-**PIN** shown next to it on the TV and your name. On Android, use Chrome's menu (⋮) >
+**PIN** shown next to it on the TV and your name. The PIN changes every day at 4 AM, but a phone
+only needs it once: after that it stays set up. To add another phone, use today's PIN from the TV
+home screen or from a phone that's already set up (Apps tab, **Phone PIN**). On Android, use Chrome's menu (⋮) >
 **Add to Home screen** to get a TV Remote icon. Better: tap **Set up the app** at the top of the
 Apps tab once (see "The TV Remote app" below) to get a real app with a microphone. The remote has
-five tabs:
+six tabs:
 
 - **Apps:** tap an app to open it on the TV, or **Close** to close it. **Close everything** gets you
   back to the home screen. Paste a YouTube or Spotify link and tap **Play**. **Restart** and
@@ -76,7 +78,15 @@ five tabs:
 - **Remote:** arrows and **OK** to move around, **Back**, **Exit (Esc)** to leave a video or full
   screen, ⏯ play/pause, and **Type on the TV**: tap a search box on the TV first, then type a word
   on your phone and tap **Send**. Hold an arrow to keep moving.
-- **Touchpad:** slide a finger to move the pointer, tap to click, two fingers up/down to scroll,
+- **Keyboard:** tap the box and type: every letter goes straight to the TV, into whatever is
+  selected there (a search box, for example). Delete and Enter work like on a real keyboard.
+  **Dictate:** tap the microphone and speak; what you say is typed on the TV (tick "Press Enter
+  after each sentence" to search straight away). It keeps listening until you tap again, leave
+  the tab, or stay quiet for 30 seconds. Dictation needs the one-time app setup; without it, the
+  🎤 on your phone's own keyboard in the typing box does the same. Below are special keys (Esc,
+  Tab, arrows, Home/End, F1 for the RetroArch menu, F5 reload, F11 full screen) and shortcuts
+  (select all, copy, paste, undo, find, address bar, switch app).
+- **Mouse:** slide a finger to move the pointer, tap to click, two fingers up/down to scroll,
   two-finger tap to right-click.
 - **Games:** add and remove RetroArch games. Pick the console, tap **Choose files** (you can pick
   several), then **Upload** and watch the bar. Each console only takes its own file types (for

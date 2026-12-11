@@ -22,7 +22,9 @@ Safety:
   - Every action needs the X-TV-Hub header, which other websites can't send (blocks
     a web page on your phone quietly pressing buttons here).
   - Each phone pairs once with a 6-digit PIN (kept in ~/.config/tv-hub/pin, never in the
-    repo). Typing on the TV is as powerful as a keyboard, so unpaired devices can do nothing.
+    repo). The PIN changes every day at 4 AM; phones already paired stay paired. Today's PIN
+    shows on the TV's home screen and on paired phones (Apps tab), for adding a new phone.
+    Typing on the TV is as powerful as a keyboard, so unpaired devices can do nothing.
     For testing, the PIN can be switched off (remote: Apps tab; or `60-tv-hub.sh --pin-off`);
     it switches itself back on after 24 hours. Five wrong PINs lock pairing for 10 minutes. The TV's own home screen (localhost) needs
     no PIN. `60-tv-hub.sh --pin` shows the PIN; `--new-pin` changes it and unpairs all phones.
@@ -55,6 +57,7 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # our own modules (python3 -I skips this)
 import assistant  # noqa: E402
 import tlsutil  # noqa: E402
+import vkbd  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
@@ -516,7 +519,7 @@ def local_ip() -> str:
         return "127.0.0.1"
 
 
-def status(local: bool = False) -> dict:
+def status(local: bool = False, show_pin: bool = False) -> dict:
     mains = browser_mains()
     open_browsers = {kind for _, kind, hub in mains if not hub}
     flatpaks = flatpaks_running()
@@ -539,8 +542,9 @@ def status(local: bool = False) -> dict:
         "https": _tls_ctx is not None,
         "system": system_state(),
         "pin_off_until": pin_off_until(),
-        # Only the TV itself is shown the PIN (on its home screen), never a phone.
-        **({"pin": current_pin()} if local else {}),
+        # Today's PIN, for adding a new phone: shown on the TV's home screen and to phones that
+        # really paired (not to anyone while the PIN is switched off).
+        **({"pin": current_pin(), "pin_changes_at": f"{PIN_NEW_DAY_HOUR}:00"} if local or show_pin else {}),
     }
 
 
@@ -661,15 +665,17 @@ def action_open_link(data: dict) -> str:
 
 
 # ---------- remote control: keys, touchpad, typing (step 1.14) ----------
-# Wayland (labwc, the default): wtype (virtual keyboard) and wlrctl (virtual pointer).
+# Wayland (labwc, the default): vkbd.py (built-in virtual keyboard) and wlrctl (virtual pointer).
 # X11 (only if switched for KDE Connect, step 1.12): xdotool.
 
-KEYS = {  # button id -> key name (X keysym)
+KEYS = {  # button id -> key name (X keysym, "ctrl+"/"shift+"/"alt+" for shortcuts)
     "up": "Up", "down": "Down", "left": "Left", "right": "Right", "ok": "Return",
     "esc": "Escape", "back": "XF86Back",  # Alt+Left is taken by labwc (moves windows)
-    "backspace": "BackSpace", "space": "space",
-    "tab": "Tab", "fullscreen": "f", "home": "Home", "end": "End",
-    "pageup": "Prior", "pagedown": "Next",
+    "backspace": "BackSpace", "delete": "Delete", "space": "space",
+    "tab": "Tab", "shift-tab": "shift+Tab", "fullscreen": "f", "home": "Home", "end": "End",
+    "pageup": "Prior", "pagedown": "Next", "f1": "F1", "f5": "F5", "f11": "F11",
+    "select-all": "ctrl+a", "copy": "ctrl+c", "paste": "ctrl+v", "cut": "ctrl+x", "undo": "ctrl+z",
+    "find": "ctrl+f", "address": "ctrl+l", "switch-app": "alt+Tab",
 }
 BUTTONS = {"left": "1", "middle": "2", "right": "3"}
 MEDIA = {"play-pause": ("play-pause", "XF86AudioPlay"), "next": ("next", "XF86AudioNext"),
@@ -688,7 +694,8 @@ def input_backend() -> str | None:
 
 
 def input_tools(backend: str | None) -> list[str]:
-    return {"wayland": ["wtype", "wlrctl"], "x11": ["xdotool"]}.get(backend or "", [])
+    # Wayland keys and text go through vkbd.py (built in); wlrctl moves the mouse.
+    return {"wayland": ["wlrctl"], "x11": ["xdotool"]}.get(backend or "", [])
 
 
 def input_state() -> dict:
@@ -726,10 +733,62 @@ def need_input() -> str:
 
 
 def key_argv(backend: str, key: str) -> list[str]:
-    # Single keys only: key combos like Alt+Left can get stuck in labwc (found in testing).
     if backend == "x11":
         return ["xdotool", "key", "--clearmodifiers", key]
-    return ["wtype", "-k", key]
+    *mods, name = key.split("+")   # wtype: only a fallback, see vkbd.py
+    argv = ["wtype"]
+    for m in mods:
+        argv += ["-M", m]
+    argv += ["-k", name]
+    for m in reversed(mods):
+        argv += ["-m", m]
+    return argv
+
+
+_vkbd: vkbd.VirtualKeyboard | None = None
+
+
+def keyboard() -> vkbd.VirtualKeyboard:
+    global _vkbd
+    env = gui_env()
+    path = str(Path(env["XDG_RUNTIME_DIR"]) / env["WAYLAND_DISPLAY"])
+    if _vkbd is None or _vkbd.path != path:
+        _vkbd = vkbd.VirtualKeyboard(env["XDG_RUNTIME_DIR"], env["WAYLAND_DISPLAY"])
+    return _vkbd
+
+
+def press_key(backend: str, key: str, times: int = 1) -> None:
+    """Press a key (or shortcut) on the TV. Wayland: vkbd (real key codes), wtype as fallback."""
+    if DRY_RUN:
+        log(f"input: key {key} x{times} (dry run)")
+        return
+    if backend == "x11":
+        return send_input(["xdotool", "key", "--clearmodifiers", "--repeat", str(times), key])
+    try:
+        keyboard().press(key, times)
+    except vkbd.WaylandError as err:
+        log(f"input: virtual keyboard failed ({err}); trying wtype")
+        if not shutil.which("wtype"):
+            raise HubError("The TV didn't accept that. Is the Pi's desktop showing?")
+        for _ in range(times):
+            send_input(key_argv(backend, key))
+
+
+def type_text(backend: str, text: str) -> str:
+    if DRY_RUN:
+        log(f"input: type {text!r} (dry run)")
+        return text
+    if backend == "x11":
+        send_input(["xdotool", "type", "--clearmodifiers", "--delay", "12", "--", text])
+        return text
+    try:
+        return keyboard().type(text)
+    except vkbd.WaylandError as err:
+        log(f"input: virtual keyboard failed ({err}); trying wtype")
+        if not shutil.which("wtype"):
+            raise HubError("The TV didn't accept that. Is the Pi's desktop showing?")
+        send_input(["wtype", "-d", "8", "--", text])
+        return text
 
 
 def as_int(value, low: int, high: int) -> int:
@@ -744,24 +803,28 @@ def action_key(data: dict) -> str:
     key = KEYS.get(str(data.get("key", "")))
     if not key:
         raise HubError("Unknown button.")
-    send_input(key_argv(need_input(), key))
+    times = as_int(data.get("times", 1), 1, 60)
+    press_key(need_input(), key, times)
     return ""
 
 
 def action_text(data: dict) -> str:
+    """Type text. live=True is the Keyboard tab sending each letter as it's typed (spaces too)."""
+    live = data.get("live") is True
     text = str(data.get("text", ""))
     text = "".join(ch for ch in text if ch == " " or ch.isprintable())  # no Enter, Tab, etc.
-    if not text.strip():
+    if not text if live else not text.strip():
         raise HubError("Type something first.")
     if len(text) > MAX_TEXT:
         raise HubError(f"That's too long (up to {MAX_TEXT} letters at a time).")
     backend = need_input()
-    if backend == "x11":
-        send_input(["xdotool", "type", "--clearmodifiers", "--delay", "12", "--", text])
-    else:
-        send_input(["wtype", "-d", "8", "--", text])
+    typed = type_text(backend, text)
     if data.get("enter"):
-        send_input(key_argv(backend, "Return"))
+        press_key(backend, "Return")
+    if live:
+        return ""
+    if not typed.strip():
+        raise HubError("The TV's keyboard can't type those characters.")
     return "Typed on the TV"
 
 
@@ -805,7 +868,7 @@ def action_media(data: dict) -> str:
             return ""
     if command == "play-pause":
         fallback_key = "space"  # Stremio and YouTube both pause with Space
-    send_input(key_argv(need_input(), fallback_key))
+    press_key(need_input(), fallback_key)
     return ""
 
 
@@ -973,17 +1036,43 @@ def write_private(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+PIN_NEW_DAY_HOUR = 4   # the PIN changes every day at 4 AM (Pi's local time)
+PIN_DAILY = os.environ.get("TVHUB_PIN_DAILY", "1") != "0"
+_pin_lock = threading.Lock()
+
+
+def pin_day(t: float) -> str:
+    """Which 'PIN day' a moment belongs to: days start at 4 AM, not midnight."""
+    return time.strftime("%Y-%m-%d", time.localtime(t - PIN_NEW_DAY_HOUR * 3600))
+
+
 def current_pin() -> str:
-    try:
-        pin = PIN_FILE.read_text().strip()
-    except OSError:
-        pin = ""
-    if pin.isdigit() and 4 <= len(pin) <= 10:
-        return pin
-    pin = f"{secrets.randbelow(10**6):06d}"
-    write_private(PIN_FILE, pin + "\n")
-    log(f"made a new pairing PIN in {PIN_FILE}")
-    return pin
+    """Today's pairing PIN. A new one is made every day; phones already paired stay paired."""
+    with _pin_lock:
+        try:
+            pin = PIN_FILE.read_text().strip()
+            made = PIN_FILE.stat().st_mtime
+        except OSError:
+            pin, made = "", 0.0
+        fresh = not PIN_DAILY or pin_day(made) == pin_day(time.time())
+        if pin.isdigit() and 4 <= len(pin) <= 10 and fresh:
+            return pin
+        new = f"{secrets.randbelow(10**6):06d}"
+        while new == pin:
+            new = f"{secrets.randbelow(10**6):06d}"
+        write_private(PIN_FILE, new + "\n")
+        log("pairing: made today's new PIN" if pin else f"made a new pairing PIN in {PIN_FILE}")
+        return new
+
+
+def keep_pin_current() -> None:
+    """Change the PIN soon after 4 AM even if nobody asks for it (so --pin shows the right one)."""
+    while True:
+        time.sleep(300)
+        try:
+            current_pin()
+        except OSError as err:
+            log(f"pairing: couldn't renew the PIN: {err}")
 
 
 def load_devices() -> dict:
@@ -1046,7 +1135,8 @@ def pair(data: dict, client: str) -> str:
         if not hmac.compare_digest(pin.encode(), current_pin().encode()):
             _pair_failures.append(now)
             log(f"pairing: wrong PIN from {client}")
-            raise HubError("That PIN isn't right. It's on the TV's home screen, or ask Jake.")
+            raise HubError("That PIN isn't right. Today's PIN is on the TV's home screen, "
+                           "or on a phone that's already set up (Apps tab, Phone PIN).")
         name = "".join(ch for ch in str(data.get("name", "")) if ch.isprintable())[:40] or "Phone"
         token = secrets.token_urlsafe(32)
         devices = load_devices()
@@ -1139,6 +1229,14 @@ class Handler(BaseHTTPRequestHandler):
         morsel = jar.get(COOKIE)
         return bool(morsel and morsel.value) and token_hash(morsel.value) in load_devices()
 
+    def has_device_cookie(self) -> bool:
+        """A phone that entered the PIN (ignores the PIN-off switch)."""
+        try:
+            morsel = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
+        except CookieError:
+            return False
+        return bool(morsel and morsel.value) and token_hash(morsel.value) in load_devices()
+
     def need_pairing(self) -> None:
         self.send_json({"ok": False, "pair": True, "host": HOSTNAME,
                         "error": "Enter the PIN to use this phone as a remote."}, 401)
@@ -1151,7 +1249,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self.paired():
                 return self.need_pairing()
             note_visitor(self.client_address[0], self.headers.get("User-Agent", ""))
-            return self.send_json(status(local=is_loopback(self.client_address[0])))
+            local = is_loopback(self.client_address[0])
+            return self.send_json(status(local=local, show_pin=local or self.has_device_cookie()))
         if path == "/api/diagnostics":
             if not self.paired():
                 return self.need_pairing()
@@ -1330,6 +1429,7 @@ def keep_certificate_current() -> None:
 def main() -> None:
     global _tls_ctx
     current_pin()  # make one on first start
+    threading.Thread(target=keep_pin_current, daemon=True).start()
     if os.environ.get("TVHUB_HTTPS", "1") != "0":
         _tls_ctx = tlsutil.make_context(CONFIG, HOSTNAME, lan_ips(), log)
         if _tls_ctx is not None:
