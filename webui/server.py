@@ -543,7 +543,7 @@ def status(local: bool = False, show_pin: bool = False) -> dict:
         "https": _tls_ctx is not None,
         "system": system_state(),
         "pin_off_until": pin_off_until(),
-        "sofa": SOFA.state(),
+        "sofa": SOFA.state(gui_env()),
         # Today's PIN, for adding a new phone: shown on the TV's home screen and to phones that
         # really paired (not to anyone while the PIN is switched off).
         **({"pin": current_pin(), "pin_changes_at": f"{PIN_NEW_DAY_HOUR}:00"} if local or show_pin else {}),
