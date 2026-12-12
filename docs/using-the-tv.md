@@ -18,6 +18,16 @@ remembers you. If ads start showing up, ask Claude to update Brave.
 **Spotify:** runs in Chromium instead of Brave, because Brave on the Pi can't play Spotify's
 protected audio. Sign in once.
 
+## The Menu tab on the TV
+
+A small see-through **☰ Menu** tab with the time sits at the top right of the TV, on top of every
+app. Click it to open the TV's control panel: what's playing, the time, volume, Wi-Fi, and big
+buttons for play/pause, volume, back, full screen, opening and closing apps, the TV home screen
+and the writing size (sofa mode). Drag **Move** (or the tab itself) to put it wherever it's out
+of the way; it remembers the spot. It folds itself away after 30 seconds, or press **Hide**.
+The round blue **X** that appears when the mouse touches the top of a full-screen YouTube window
+is Brave's own "leave full screen" button; you can ignore it and use the Menu tab instead.
+
 ## Retro games
 
 **Pair a Bluetooth controller:** put it in pairing mode (Xbox: hold the pair button; PS4/PS5: hold
