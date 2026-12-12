@@ -233,8 +233,15 @@ everything on the TV bigger, not only the home screen: desktop, menus, Brave, St
 It changes the screen's scale with `wlr-randr` (the tool Raspberry Pi OS's Screen Configuration
 uses; 70-phone-remote.sh installs it if missing). Big makes a 1080p screen act like 1280 wide
 (scale 1.5), Bigger like 960 wide (scale 2); a 4K TV gets the same look. The choice is saved in
-`~/.config/tv-hub/sofa.json` and the hub puts it back within 15 seconds after a reboot, TV re-plug
-or desktop restart. Normal puts back the scale the screen had before. It never edits the desktop's
+`~/.config/tv-hub/sofa.json` and the hub puts it back within 5 seconds after a reboot, TV re-plug
+or desktop restart (only when the screen has gone back to its normal size, so a size Jake picks by
+hand in Raspberry Pi's Screen Configuration is left alone). Normal puts back the scale the screen
+had before. After every size change, whoever made it (sofa mode, or Screen Configuration), the hub
+fits the open windows to the new screen (`webui/windows.py`, the standard "foreign toplevel"
+protocol): ordinary windows are maximized, maximized ones are re-maximized, full-screen ones are
+left alone (the desktop resizes those itself, and touching them would take a YouTube video out of
+full screen). The TV home screen reads the real screen scale from the hub (`sofa.factor` in
+`/api/status`) and shrinks itself if anything wouldn't fit, so its buttons never end up off screen. It never edits the desktop's
 saved display settings (kanshi), so if it ever misbehaves, tapping Normal or
 `wlr-randr --output HDMI-A-1 --scale 1` undoes it at once. Apps that run through XWayland (older
 ones) grow too, but look a little softer.
@@ -340,6 +347,43 @@ Useful commands: `--status` (state and last events), `--restart`, `--stop` (off,
 Ctrl+B then D (never Ctrl+C there: that stops Claude, and the service starts it again).
 If it keeps dropping even with good Wi-Fi, check Wi-Fi power saving with `iw wlan0 get power_save`
 and tell Jake; turning it off is a Wi-Fi setting, so ask him first.
+
+## 1.17 TV control panel (Menu tab over every app)
+
+Jake asked for more than Brave's lone round **X** (that X is Brave's own "exit full screen"
+button, which Chromium shows when the mouse touches the top of a full-screen window; it isn't
+ours and can't be changed). This adds a small see-through **☰ Menu** tab with the time that
+floats over everything on the TV: Stremio, YouTube, games, the desktop. Clicking it drops down a
+big panel:
+
+- What's playing (title, artist and app, from any app that reports it: YouTube, YouTube Music,
+  Spotify; for Stremio and games it says which app is open), which apps are open, volume, Wi-Fi
+  name and signal, the Pi's temperature and free memory, the phone remote's address, the time.
+- Buttons: rewind / play-pause / forward, previous / next, volume − / + / mute; Back, Esc,
+  Full screen (F11), Switch app, TV Home; open Stremio, YouTube, YT Music, Spotify, Games (green
+  border = already open); close each open app or all; writing size Normal / Big / Bigger.
+- **Move** handle (and the tab itself) can be dragged anywhere; the spot is remembered in
+  `~/.config/tv-hub/panel.json`. It folds back into the tab after 30 seconds, or with **Hide**.
+- It never takes the keyboard, so its key buttons (and the phone remote) act on the app
+  underneath. Every button calls the TV Hub on localhost, the same fixed actions as the phone.
+- Sofa mode: it grows with the screen like every app, and shrinks its own writing if the open
+  panel wouldn't fit.
+
+How (explain to Jake in one sentence): `webui/panel.py` is a small GTK program on the desktop's
+top "layer" (gtk-layer-shell, which labwc supports), run by the user service `tv-panel`. Packages
+from the Raspberry Pi OS apt repo, usually already installed with the desktop: `python3-gi`,
+`gir1.2-gtk-3.0`, `gir1.2-gtklayershell-0.1`. Needs 1.13 and 1.14 done and the desktop showing
+on the TV. The script also restarts the TV Hub to load the sofa mode fixes.
+```bash
+bash scripts/phase1/95-tv-panel.sh
+```
+**Verify:** ends with `PASS: TV control panel running: ...`. Then Jake, on the TV (numbered steps):
+1. Look at the top right corner: a small **☰ Menu** tab with the time.
+2. Click it (mouse, or the phone's Mouse tab): the panel opens. Press **Volume +**: the TV gets louder.
+3. Drag **Move** (or the closed tab) to another spot; it stays there.
+4. Open YouTube from the panel, play a video, press **Play / Pause** in the panel.
+Tick 1.17 when he confirms. Logs: `journalctl --user -u tv-panel -n 30`. Turn it off:
+`bash scripts/phase1/95-tv-panel.sh --remove`. `pkill -USR1 -f webui/panel.py` opens or closes it.
 
 ## Phase 1 done when
 

@@ -9,10 +9,14 @@
   :root {
     --bg: #0c0e13; --surface: #161a22; --surface-2: #1e232d; --text: #f3f5f9; --muted: #9aa3b4;
     --ok: #3ddc84; --warn: #ffb547; --focus: #ffffff;
-    /* --sofa: sofa mode's "how much bigger" (1, 1.5 or 2). The page sizes itself to the
-       screen, so the desktop's bigger scale alone wouldn't make its writing grow. */
-    --sofa: 1;
-    font-size: clamp(12px, calc(1.05vw * var(--sofa)), calc(28px * var(--sofa)));
+    /* --sofa: how much bigger the TV's screen really is than normal (from the hub, which asks
+       the desktop: sofa mode, or a bigger scale picked in Screen Configuration). The page sizes
+       itself to the screen, so the desktop's bigger scale alone wouldn't make its writing grow.
+       --fit: shrinks everything a little when it wouldn't fit on the screen (set by fit()),
+       so the buttons can never end up off screen, whatever the size. */
+    --sofa: 1; --fit: 1;
+    font-size: max(10px, min(calc(1.05vw * var(--sofa) * var(--fit)), calc(28px * var(--sofa) * var(--fit)),
+                             calc(2vh * var(--sofa) * var(--fit))));
   }
   /* Sofa mode: keep app names and badges inside their tiles at the biggest size. */
   html.sofa .tile .blurb { display: none; }
@@ -32,10 +36,11 @@
   .clock { font-size: 3.6rem; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1; }
   .date { color: var(--muted); font-size: 1.1rem; text-align: right; margin-top: 0.4rem; }
 
-  main { padding: 0 5vw; display: flex; flex-direction: column; justify-content: center; gap: 4vh; }
-  .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.8vw; }
+  main { padding: 0 5vw; display: flex; flex-direction: column; justify-content: center; gap: 4vh; min-height: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.8vw; min-height: 0; }
+  /* Tiles take the room that's left, up to 44% of the screen's height. */
   .tile {
-    position: relative; height: 44vh; border: 0; border-radius: 1.4rem; padding: 0; overflow: hidden;
+    position: relative; height: min(44vh, var(--tile-h, 44vh)); min-height: 7rem; border: 0; border-radius: 1.4rem; padding: 0; overflow: hidden;
     background: var(--surface); color: var(--text); text-align: left; font: inherit; cursor: pointer;
     display: flex; flex-direction: column; outline: none;
     transition: transform 140ms ease, box-shadow 140ms ease;
@@ -44,7 +49,7 @@
     flex: 1; display: grid; place-items: center;
     background: linear-gradient(160deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 45%, #000) 100%);
   }
-  .tile .art svg { width: 38%; height: auto; color: #fff; opacity: 0.95; }
+  .tile .art svg { width: 38%; height: auto; max-height: 70%; color: #fff; opacity: 0.95; }
   .tile .label { padding: 1.3rem 1.4rem 1.5rem; }
   .tile .name { font-size: 1.7rem; font-weight: 650; }
   .tile .blurb { color: var(--muted); font-size: 1.05rem; margin-top: 0.3rem; }
@@ -73,6 +78,7 @@
     padding: 2.5vh 5vw 4vh; color: var(--muted); font-size: 1.1rem;
   }
   footer strong { color: var(--text); font-weight: 600; }
+  #sys { white-space: nowrap; }
   .warn { color: var(--warn); }
   #toast {
     position: fixed; left: 50%; bottom: 12vh; transform: translateX(-50%) translateY(1rem);
@@ -109,7 +115,7 @@
 
 <footer>
   <div id="remote">Connecting to the Pi…</div>
-  <div id="sys"></div>
+  <div id="sys"></div><span id="footer-end"></span>
 </footer>
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -270,12 +276,11 @@ async function refresh() {
   try {
     const res = await fetch("/api/status", { cache: "no-store" });
     const s = await res.json();
-    if (!Object.keys(tiles).length) buildTiles(s.apps);
+    const first = !Object.keys(tiles).length;
+    if (first) buildTiles(s.apps);
     updateTiles(s.apps);
     $("dryRun").style.display = s.dry_run ? "block" : "none";
-    const sofa = (s.sofa && s.sofa.factor) || 1;
-    document.documentElement.style.setProperty("--sofa", sofa);
-    document.documentElement.classList.toggle("sofa", sofa > 1);
+    setSofa((s.sofa && s.sofa.factor) || 1);
     const remote = $("remote");
     remote.textContent = "Use your phone as a remote: ";
     const strong = document.createElement("strong");
@@ -292,10 +297,65 @@ async function refresh() {
     if (sys.temp_c != null) bits.push(Math.round(sys.temp_c) + "°C");
     if (sys.disk_free_gb != null) bits.push(sys.disk_free_gb + " GB free");
     $("sys").innerHTML = bits.join(" · ");
+    if (first || !sofaNow) { sofaNow = 0; setSofa((s.sofa && s.sofa.factor) || 1); }
   } catch (err) {
     $("remote").textContent = "Reconnecting to the Pi…";
   }
 }
+// ---------- fit the page to the screen (sofa mode) ----------
+// The hub says how much bigger the screen is (sofa factor). Then fit() checks that everything
+// really fits and shrinks it a little at a time if not. Runs when the page opens, when the
+// factor changes and whenever the screen size changes (sofa mode on or off makes the page's
+// window smaller or bigger straight away, before the next status check).
+let sofaNow = 0;
+function setSofa(factor) {
+  factor = Math.max(1, Math.min(3, Number(factor) || 1));
+  if (Math.abs(factor - sofaNow) < 0.01) return;
+  sofaNow = factor;
+  document.documentElement.style.setProperty("--sofa", factor);
+  document.documentElement.classList.toggle("sofa", factor > 1.2);
+  fit();
+}
+
+function fits() {
+  const root = document.documentElement, H = innerHeight, W = innerWidth;
+  if (root.scrollHeight > H + 1 || root.scrollWidth > W + 1) return false;
+  const last = $("footer-end");
+  if (last && last.getBoundingClientRect().bottom > H + 1) return false;
+  for (const t of Object.values(tiles)) {   // app names must stay inside their tiles
+    const name = t.querySelector(".name"), label = t.querySelector(".label");
+    if (label.getBoundingClientRect().bottom > t.getBoundingClientRect().bottom + 1) return false;
+    if (name.scrollWidth > label.clientWidth + 2) return false;
+  }
+  return true;
+}
+function fit() {
+  const root = document.documentElement;
+  // Tiles get whatever height header, buttons and footer leave over.
+  const tileRoom = () => {
+    root.style.setProperty("--tile-h", "44vh");
+    const used = document.querySelector("header").offsetHeight + $("actions").offsetHeight +
+      document.querySelector("footer").offsetHeight;
+    const gap = parseFloat(getComputedStyle(document.querySelector("main")).rowGap) || 0;
+    root.style.setProperty("--tile-h", Math.max(0, innerHeight - used - gap * 2 - 8) + "px");
+  };
+  let f = 1;
+  root.style.setProperty("--fit", f);
+  tileRoom();
+  for (let i = 0; i < 14 && !fits(); i++) {
+    f *= 0.92;
+    root.style.setProperty("--fit", f.toFixed(3));
+    tileRoom();
+  }
+}
+
+let resizeTimer;
+addEventListener("resize", () => {
+  fit();                                     // right away with what we know
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(refresh, 400);    // then ask the hub for the new sofa factor
+});
+
 refresh();
 setInterval(refresh, 5000);
 </script>
