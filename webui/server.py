@@ -543,6 +543,7 @@ def status(local: bool = False, show_pin: bool = False) -> dict:
         "https": _tls_ctx is not None,
         "system": system_state(),
         "pin_off_until": pin_off_until(),
+        "claude_remote": cached("claude_remote", 10, claude_remote_state),
         "sofa": SOFA.state(gui_env()),
         # Today's PIN, for adding a new phone: shown on the TV's home screen and to phones that
         # really paired (not to anyone while the PIN is switched off).
@@ -1110,6 +1111,51 @@ def action_pin_mode(data: dict) -> str:
 
 
 ACTIONS["/api/pin-mode"] = action_pin_mode
+
+
+# ---------- Claude Remote Control service (step 1.16) ----------
+CLAUDE_REMOTE_STATUS = HERE.parent / "scripts" / "claude-remote" / "status.sh"
+CLAUDE_REMOTE_WORDS = {
+    "running": "On: open the Claude app > Code on your phone",
+    "waiting-network": "Waiting for the internet",
+    "retrying": "Stopped for a moment, starting again by itself",
+    "needs-answer": "Waiting for a one-time answer on the Pi (ask Claude in PuTTY)",
+    "signed-out": "Claude on the Pi needs signing in again (run claude, then /login, in PuTTY)",
+    "stopped": "Off",
+    "not-installed": "Not set up yet (step 1.16)",
+}
+
+
+def claude_remote_state() -> dict:
+    code, out = run(["bash", str(CLAUDE_REMOTE_STATUS)], timeout=5)
+    word, _, detail = out.strip().partition(" ")
+    if code != 0 or word not in CLAUDE_REMOTE_WORDS:
+        return {"state": "unknown", "text": "Can't tell right now", "ok": False}
+    text = CLAUDE_REMOTE_WORDS[word]
+    if word == "running" and detail.startswith("since "):
+        text += f" (since {detail[6:]})"
+    return {"state": word, "text": text, "ok": word == "running",
+            "can_restart": word not in ("not-installed",)}
+
+
+def action_claude_remote(data: dict) -> str:
+    if data.get("confirm") is not True:
+        raise HubError("Restart not confirmed.")
+    if claude_remote_state().get("state") == "not-installed":
+        raise HubError("Claude remote isn't set up yet (step 1.16).")
+    log("claude-remote: restart" + (" (dry run)" if DRY_RUN else ""))
+    if DRY_RUN:
+        return "Test mode: Claude remote would restart"
+    run(["systemctl", "--user", "reset-failed", "claude-remote.service"], timeout=10)
+    if run(["systemctl", "--user", "enable", "--now", "claude-remote-check.timer"], timeout=10)[0] != 0 \
+            or run(["systemctl", "--user", "enable", "claude-remote.service"], timeout=10)[0] != 0 \
+            or run(["systemctl", "--user", "restart", "claude-remote.service"], timeout=30)[0] != 0:
+        raise HubError("Couldn't restart it. In PuTTY: bash ~/RasPi/scripts/phase1/90-claude-remote.sh --restart")
+    _cache.pop("claude_remote", None)
+    return "Claude remote restarting. In the Claude app it shows up again in about 30 seconds"
+
+
+ACTIONS["/api/claude-remote"] = action_claude_remote
 
 
 # ---------- sofa mode: everything on the TV bigger (display.py) ----------

@@ -93,6 +93,10 @@ the Pi's public IP into any file here. Docs use placeholders like `<WIFI_PASSWOR
 - **GUI apps:** you run over SSH with no screen. You install apps; Jake opens and signs in to them
   on the TV. Don't try to launch GUI apps yourself.
 - **Free space:** check `df -h /` before big installs. Stop below 3 GB free and tell Jake.
+- **Remote Control service (1.16):** you may be running inside the `claude-remote` service
+  (Jake typing from the Claude app on his phone). Then never stop or restart that service or
+  kill its tmux yourself: it would cut off the conversation. Ask Jake to tap **Restart Claude**
+  in the TV Remote app or run `90-claude-remote.sh --restart` in PuTTY instead.
 - **Memory:** 4 GB is shared with you, the desktop and the apps. If things get slow, check
   `free -h` and suggest Jake close Stremio or browser tabs.
 

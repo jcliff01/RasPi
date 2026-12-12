@@ -333,6 +333,14 @@
         <input type="checkbox" id="pinSwitch" role="switch" checked aria-label="Ask new phones for the PIN"></label>
       <p class="hint" id="pinHint">On: only phones that entered the PIN can use the remote.</p>
     </section>
+    <section class="card" id="crCard">
+      <h2>Claude on your phone</h2>
+      <p class="hint" id="crText">Checking…</p>
+      <div class="row">
+        <button class="btn" type="button" id="crRestart">Restart Claude</button>
+      </div>
+      <p class="hint">If the Pi is missing or grey in the Claude app's Code tab, tap Restart and wait 30 seconds.</p>
+    </section>
     <section class="card">
       <h2>Pi power</h2>
       <div class="row">
@@ -1071,6 +1079,7 @@ async function refresh() {
     $("host").textContent = s.host;
     $("dryRun").style.display = s.dry_run ? "block" : "none";
     showPinMode(s.pin_off_until || 0);
+    showClaudeRemote(s.claude_remote);
     showSofa(s.sofa);
     $("todayPinBox").classList.toggle("hidden", !s.pin);
     if (s.pin) $("todayPin").textContent = s.pin;
@@ -1211,6 +1220,19 @@ $("pinSwitch").addEventListener("change", async (e) => {
     return;
   }
   await act("/api/pin-mode", { off });
+});
+
+// ---------- Claude Remote Control (step 1.16) ----------
+function showClaudeRemote(cr) {
+  $("crCard").style.display = cr ? "" : "none";
+  if (!cr) return;
+  $("crText").textContent = cr.text;
+  $("crText").style.color = cr.ok ? "" : "var(--warn)";
+  $("crRestart").disabled = !cr.can_restart;
+}
+$("crRestart").addEventListener("click", () => {
+  if (confirm("Restart Claude remote on the Pi? Anything Claude is doing from your phone right now stops; your chats come back after about 30 seconds."))
+    act("/api/claude-remote", { confirm: true });
 });
 
 // ---------- games (ROMs) ----------
